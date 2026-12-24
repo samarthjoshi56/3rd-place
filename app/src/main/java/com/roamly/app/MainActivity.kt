@@ -231,6 +231,9 @@ private fun RoamlyApp() {
                         if (result == null) notice = "Account created. Check your email to confirm it, then sign in."
                         else { session = result; notice = "Signed in." }
                     }
+                },
+                onForgotPassword = {
+                    task { withContext(Dispatchers.IO) { api.sendPasswordReset(authEmail.trim()) }; notice = "Password reset email sent." }
                 }
             )
         } else {
@@ -391,7 +394,7 @@ private fun ensureCloudPlace(api: RoamlyApi, offline: OfflineStore, p: PlaceDto)
 }
 
 @Composable
-private fun AuthScreen(register: Boolean, onRegister: (Boolean) -> Unit, name: String, onName: (String) -> Unit, email: String, onEmail: (String) -> Unit, password: String, onPassword: (String) -> Unit, busy: Boolean, error: String, notice: String, onSubmit: () -> Unit) {
+private fun AuthScreen(register: Boolean, onRegister: (Boolean) -> Unit, name: String, onName: (String) -> Unit, email: String, onEmail: (String) -> Unit, password: String, onPassword: (String) -> Unit, busy: Boolean, error: String, notice: String, onSubmit: () -> Unit, onForgotPassword: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Paper).padding(26.dp), verticalArrangement = Arrangement.Center) {
         Text("ROAMLY", color = Forest, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
         Spacer(Modifier.height(10.dp))
@@ -408,6 +411,7 @@ private fun AuthScreen(register: Boolean, onRegister: (Boolean) -> Unit, name: S
         Button(onClick = onSubmit, enabled = !busy && email.contains("@") && password.length >= 6 && (!register || name.isNotBlank()), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp) else Text(if (register) "Create account" else "Sign in")
         }
+        if (!register) TextButton(onClick = onForgotPassword, enabled = email.contains("@"), modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Forgot password?") }
         TextButton(onClick = { onRegister(!register) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (register) "Already have an account? Sign in" else "New to Roamly? Create account") }
     }
 }
