@@ -60,6 +60,10 @@ class RoamlyApi(context:Context) {
         val req=Request.Builder().url("$base/auth/v1/$path").header("apikey",key).header("Content-Type","application/json").post(payload.toString().toRequestBody(jsonType)).build()
         client.newCall(req).execute().use { r -> val raw=r.body?.string().orEmpty(); if(!r.isSuccessful)throw IOException(raw);return JSONObject(raw) }
     }
+    fun sendPasswordReset(email:String) {
+        val req=Request.Builder().url("$"+"base/auth/v1/recover").header("apikey",key).header("Content-Type","application/json").post(JSONObject().put("email",email).toString().toRequestBody(jsonType)).build()
+        client.newCall(req).execute().use { r -> val raw=r.body?.string().orEmpty(); if(!r.isSuccessful)throw IOException(raw) }
+    }
     fun signIn(email:String,password:String):Session {
         val o=auth("token?grant_type=password",JSONObject().put("email",email).put("password",password))
         val u=o.getJSONObject("user"); val s=Session(o.getString("access_token"),o.getString("refresh_token"),u.getString("id"),email);save(s);return s
