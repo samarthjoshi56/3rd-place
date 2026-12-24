@@ -92,12 +92,12 @@ class RoamlyApi(context:Context) {
     }
     fun loadPlaces():List<PlaceDto> {
         val s=session?:return emptyList()
-        val raw=get("/rest/v1/places?select=id,name,address,category,description,location&order=created_at.desc&limit=100").optJSONArray("data")?:JSONArray()
+        val raw=get("/rest/v1/places?select=id,name,address,category,description,latitude,longitude&order=created_at.desc&limit=100").optJSONArray("data")?:JSONArray()
         val saved=get("/rest/v1/saved_places?select=place_id&user_id=eq.${s.userId}").optJSONArray("data")?:JSONArray()
         val visited=get("/rest/v1/visits?select=place_id&user_id=eq.${s.userId}").optJSONArray("data")?:JSONArray()
         val saves=(0 until saved.length()).mapNotNull{saved.optJSONObject(it)?.optString("place_id")}.toSet()
         val visits=(0 until visited.length()).mapNotNull{visited.optJSONObject(it)?.optString("place_id")}.toSet()
-        return (0 until raw.length()).mapNotNull{i->val o=raw.optJSONObject(i)?:return@mapNotNull null;val loc=o.optString("location");val match=Regex("""POINT\(([-0-9.]+) ([-0-9.]+)\)""").find(loc);PlaceDto(o.getString("id"),o.optString("name"),o.optString("address"),o.optString("category"),o.optString("description"),match?.groupValues?.get(2)?.toDoubleOrNull(),match?.groupValues?.get(1)?.toDoubleOrNull(),null,o.getString("id") in saves,o.getString("id") in visits)}
+        return (0 until raw.length()).mapNotNull{i->val o=raw.optJSONObject(i)?:return@mapNotNull null;PlaceDto(o.getString("id"),o.optString("name"),o.optString("address"),o.optString("category"),o.optString("description"),if(o.isNull("latitude"))null else o.optDouble("latitude"),if(o.isNull("longitude"))null else o.optDouble("longitude"),null,o.getString("id") in saves,o.getString("id") in visits)}
     }
     fun createPlace(p:PlaceDto,visibility:String="private"):String {
         val s=session?:throw IOException("Sign in required")
@@ -109,7 +109,7 @@ class RoamlyApi(context:Context) {
     }
     fun savePlace(id:String){val s=session?:throw IOException("Sign in required");post("saved_places",JSONObject().put("user_id",s.userId).put("place_id",id))}
     fun visitPlace(id:String,note:String="",visibility:String="private"){val s=session?:throw IOException("Sign in required");post("visits",JSONObject().put("user_id",s.userId).put("place_id",id).put("note",note).put("visibility",visibility));post("activity_events",JSONObject().put("actor_id",s.userId).put("event_type","visited").put("place_id",id).put("visibility",visibility))}
-    fun review(id:String,rating:Int,body:String,visibility:String){val s=session?:throw IOException("Sign in required");post("reviews",JSONObject().put("user_id",s.userId).put("place_id",id).put("rating",rating).put("body",body).put("visibility",visibility),"resolution=merge-duplicates,return=representation") }
+    fun review(id:String,rating:Int,body:String,visibility:String){val s=session?:throw IOException("Sign in required");val payload=JSONObject().put("user_id",s.userId).put("place_id",id).put("rating",rating).put("body",body).put("visibility",visibility);val existing=get("/rest/v1/reviews?select=id&user_id=eq.${s.userId}&place_id=eq.$id").optJSONArray("data");if(existing!=null&&existing.length()>0)patch("reviews","user_id=eq.${s.userId}&place_id=eq.$id",payload)else post("reviews",payload)}
     fun addMedia(id:String,provider:String,url:String){val s=session?:throw IOException("Sign in required");post("media_links",JSONObject().put("owner_id",s.userId).put("place_id",id).put("provider",provider).put("url",url))}
     fun createCollection(name:String,description:String,visibility:String){val s=session?:throw IOException("Sign in required");val a=post("collections",JSONObject().put("owner_id",s.userId).put("name",name).put("description",description).put("visibility",visibility));val id=a.optJSONArray("data")?.optJSONObject(0)?.optString("id");if(!id.isNullOrBlank())post("activity_events",JSONObject().put("actor_id",s.userId).put("event_type","created_collection").put("visibility",visibility))}
     fun updatePrivacy(value:String){val s=session?:throw IOException("Sign in required");patch("profiles","id=eq.${s.userId}",JSONObject().put("visibility",value))}
@@ -134,6 +134,6 @@ class RoamlyApi(context:Context) {
     }
     fun collections():JSONArray {val s=session?:return JSONArray();return get("/rest/v1/collections?select=*&owner_id=eq.${s.userId}&order=created_at.desc").optJSONArray("data")?:JSONArray()}
     fun addPhoto(placeId:String,bytes:ByteArray,mime:String,caption:String=""):String {
-        val s=session?:throw IOException("Sign in required");val path="${s.userId}/$placeId/${System.currentTimeMillis()}.jpg";upload(path,bytes,mime);post("place_photos",JSONObject().put("owner_id",s.userId).put("place_id",placeId).put("storage_path",path).put("caption",caption));return path
+        val s=session?:throw IOException("Sign in required");val ext=if(mime=="image/png")"png" else if(mime=="image/webp")"webp" else "jpg";val path="${s.userId}/$placeId/${System.currentTimeMillis()}.$ext";upload(path,bytes,mime);post("place_photos",JSONObject().put("owner_id",s.userId).put("place_id",placeId).put("storage_path",path).put("caption",caption));return path
     }
 }
