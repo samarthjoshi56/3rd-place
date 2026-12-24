@@ -130,6 +130,7 @@ private fun RoamlyApp() {
                 }
                 places = data.first
                 profile = data.second
+                visibility = data.second.optString("visibility", "private")
                 friends = data.third
                 feed = withContext(Dispatchers.IO) { api.feed() }
                 collections = withContext(Dispatchers.IO) { api.collections() }
