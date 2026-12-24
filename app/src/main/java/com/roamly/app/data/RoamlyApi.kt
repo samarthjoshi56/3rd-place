@@ -35,7 +35,7 @@ class RoamlyApi(context:Context) {
     }
     private fun save(s:Session) { session=s; prefs.edit().putString("access",s.accessToken).putString("refresh",s.refreshToken).putString("uid",s.userId).putString("email",s.email).apply() }
     fun signOut(){session=null;prefs.edit().clear().apply()}
-    private fun request(path:String,method:String="GET",body:JSONObject?=null,auth:Boolean=true,prefer:String?=null):JSONObject {
+    private fun request(path:String,method:String="GET",body:JSONObject?=null,auth:Boolean=true,prefer:String?=null,retry:Boolean=true):JSONObject {
         val b=Request.Builder().url("$base$path").header("apikey",key).header("Accept","application/json")
         if(auth) b.header("Authorization","Bearer ${session?.accessToken ?: key}") else b.header("Authorization","Bearer $key")
         if(prefer!=null)b.header("Prefer",prefer)
@@ -43,6 +43,7 @@ class RoamlyApi(context:Context) {
         when(method){ "POST"->b.post(rb?: "{}".toRequestBody(jsonType));"PATCH"->b.patch(rb?: "{}".toRequestBody(jsonType));"DELETE"->b.delete(rb);else->b.get() }
         client.newCall(b.build()).execute().use { response ->
             val raw=response.body?.string().orEmpty()
+            if(response.code == 401 && auth && retry && refreshSession()) return request(path,method,body,auth,prefer,false)
             if(!response.isSuccessful) throw IOException("HTTP ${response.code}: ${raw.take(500)}")
             return if(raw.isBlank()) JSONObject() else if(raw.startsWith("[")) JSONObject().put("data",JSONArray(raw)) else JSONObject(raw)
         }
@@ -109,6 +110,7 @@ class RoamlyApi(context:Context) {
         if(p.latitude!=null&&p.longitude!=null)o.put("latitude",p.latitude).put("longitude",p.longitude).put("location","SRID=4326;POINT(${p.longitude} ${p.latitude})")
         val arr=post("places",o).optJSONArray("data")?:throw IOException("Place was not created")
         val id=arr.getJSONObject(0).getString("id")
+        runCatching { post("activity_events",JSONObject().put("actor_id",s.userId).put("event_type","created_place").put("place_id",id).put("visibility",visibility)) }
         return id
     }
     fun savePlace(id:String){val s=session?:throw IOException("Sign in required");post("saved_places",JSONObject().put("user_id",s.userId).put("place_id",id))}
@@ -117,6 +119,18 @@ class RoamlyApi(context:Context) {
     fun addMedia(id:String,provider:String,url:String){val s=session?:throw IOException("Sign in required");post("media_links",JSONObject().put("owner_id",s.userId).put("place_id",id).put("provider",provider).put("url",url))}
     fun createCollection(name:String,description:String,visibility:String){val s=session?:throw IOException("Sign in required");val a=post("collections",JSONObject().put("owner_id",s.userId).put("name",name).put("description",description).put("visibility",visibility));val id=a.optJSONArray("data")?.optJSONObject(0)?.optString("id");if(!id.isNullOrBlank())post("activity_events",JSONObject().put("actor_id",s.userId).put("event_type","created_collection").put("visibility",visibility))}
     fun updatePrivacy(value:String){val s=session?:throw IOException("Sign in required");patch("profiles","id=eq.${s.userId}",JSONObject().put("visibility",value))}
+    fun updateProfile(username:String,bio:String,displayName:String) {
+        val s=session?:throw IOException("Sign in required")
+        patch("profiles","id=eq.${s.userId}",JSONObject().put("username",username).put("bio",bio).put("display_name",displayName))
+    }
+    fun addToCollection(collectionId:String,placeId:String) {
+        post("collection_places",JSONObject().put("collection_id",collectionId).put("place_id",placeId))
+    }
+    fun removeSavedPlace(placeId:String) {
+        val s=session?:throw IOException("Sign in required")
+        delete("saved_places","user_id=eq.${s.userId}&place_id=eq.$"+"placeId")
+    }
+    fun removeFriendship(friendshipId:String) { delete("friendships","id=eq.$"+"friendshipId") }
     fun profile():JSONObject {val s=session?:return JSONObject();val a=get("/rest/v1/profiles?select=*&id=eq.${s.userId}").optJSONArray("data");return a?.optJSONObject(0)?:JSONObject()}
     fun findPeople(q:String):JSONArray=get("/rest/v1/profiles?select=id,username,display_name,bio&username=ilike.*$q*&limit=20").optJSONArray("data")?:JSONArray()
     fun sendFriend(id:String){val s=session?:throw IOException("Sign in required");post("friendships",JSONObject().put("requester_id",s.userId).put("addressee_id",id).put("status","pending"))}
