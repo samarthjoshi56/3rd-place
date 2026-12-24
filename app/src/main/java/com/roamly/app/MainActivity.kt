@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -83,6 +85,7 @@ class MainActivity : ComponentActivity() {
         val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         val sync = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).setConstraints(constraints).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("roamly-offline-sync", ExistingPeriodicWorkPolicy.KEEP, sync)
+        scheduleImmediateSync(this)
         setContent { RoamlyApp() }
     }
 }
@@ -229,7 +232,7 @@ private fun RoamlyApp() {
                             else api.signIn(authEmail.trim(), authPassword)
                         }
                         if (result == null) notice = "Account created. Check your email to confirm it, then sign in."
-                        else { session = result; notice = "Signed in." }
+                        else { session = result; scheduleImmediateSync(context); notice = "Signed in." }
                     }
                 },
                 onForgotPassword = {
