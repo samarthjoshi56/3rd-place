@@ -134,7 +134,17 @@ class RoamlyApi(context:Context) {
     fun profile():JSONObject {val s=session?:return JSONObject();val a=get("/rest/v1/profiles?select=*&id=eq.${s.userId}").optJSONArray("data");return a?.optJSONObject(0)?:JSONObject()}
     fun findPeople(q:String):JSONArray=get("/rest/v1/profiles?select=id,username,display_name,bio&username=ilike.*$q*&limit=20").optJSONArray("data")?:JSONArray()
     fun sendFriend(id:String){val s=session?:throw IOException("Sign in required");post("friendships",JSONObject().put("requester_id",s.userId).put("addressee_id",id).put("status","pending"))}
-    fun friends():JSONArray {val s=session?:return JSONArray();return get("/rest/v1/friendships?select=*&or=(requester_id.eq.${s.userId},addressee_id.eq.${s.userId})&order=created_at.desc").optJSONArray("data")?:JSONArray()}
+    fun friends():JSONArray {
+        val s=session?:return JSONArray()
+        val rows=get("/rest/v1/friendships?select=*&or=(requester_id.eq.${s.userId},addressee_id.eq.${s.userId})&order=created_at.desc").optJSONArray("data")?:JSONArray()
+        val ids=(0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { if(it.optString("requester_id")==s.userId) it.optString("addressee_id") else it.optString("requester_id") } }.distinct()
+        if(ids.isEmpty())return rows
+        val path="/rest/v1/profiles?select=id,username,display_name,bio&id=in.("+ids.joinToString(",")+")"
+        val profiles=get(path).optJSONArray("data")?:JSONArray()
+        val byId=(0 until profiles.length()).mapNotNull{profiles.optJSONObject(it)}.associateBy{it.optString("id")}
+        for(i in 0 until rows.length()){val row=rows.optJSONObject(i)?:continue;val other=if(row.optString("requester_id")==s.userId)row.optString("addressee_id") else row.optString("requester_id");byId[other]?.let{row.put("profiles",it)}}
+        return rows
+    }
     fun searchPeople(q:String):JSONArray { val safe=q.replace("*","").replace(",","").trim(); if(safe.length<2)return JSONArray(); return get("/rest/v1/profiles?select=id,username,display_name,bio&visibility=eq.public&or=(username.ilike.*$safe*,display_name.ilike.*$safe*)&limit=20").optJSONArray("data")?:JSONArray() }
     fun profileFor(id:String):JSONObject { val a=get("/rest/v1/profiles?select=id,username,display_name,avatar_path,bio,visibility&id=eq.$id").optJSONArray("data");return a?.optJSONObject(0)?:JSONObject() }
     fun reviews(placeId:String):JSONArray=get("/rest/v1/reviews?select=*&place_id=eq.$placeId&order=created_at.desc").optJSONArray("data")?:JSONArray()
