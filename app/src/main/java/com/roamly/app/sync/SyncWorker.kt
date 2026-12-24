@@ -15,7 +15,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val store = OfflineStore(applicationContext)
         for (write in store.pending()) {
             try {
-                api.post(write.table, write.payload)
+                when (write.table) {
+                    "reviews" -> api.review(
+                        write.payload.getString("place_id"),
+                        write.payload.getInt("rating"),
+                        write.payload.optString("body"),
+                        write.payload.optString("visibility", "private")
+                    )
+                    else -> api.post(write.table, write.payload, "resolution=merge-duplicates,return=minimal")
+                }
                 store.markSynced(write.id)
             } catch (_: Exception) {
                 store.markFailed(write.id)
