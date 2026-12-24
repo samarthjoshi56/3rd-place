@@ -13,7 +13,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val api = RoamlyApi(applicationContext)
         if (api.session == null) return@withContext Result.success()
         val store = OfflineStore(applicationContext)
-        for (write in store.pending()) {
+        for (write in store.pending(api.session!!.userId)) {
             try {
                 when (write.table) {
                     "reviews" -> api.review(
