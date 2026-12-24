@@ -118,7 +118,19 @@ class RoamlyApi(context:Context) {
     fun sendFriend(id:String){val s=session?:throw IOException("Sign in required");post("friendships",JSONObject().put("requester_id",s.userId).put("addressee_id",id).put("status","pending"))}
     fun friends():JSONArray {val s=session?:return JSONArray();return get("/rest/v1/friendships?select=*&or=(requester_id.eq.${s.userId},addressee_id.eq.${s.userId})&order=created_at.desc").optJSONArray("data")?:JSONArray()}\n    fun searchPeople(q:String):JSONArray { val safe=q.replace("*","").replace(",","").trim(); if(safe.length<2)return JSONArray(); return get("/rest/v1/profiles?select=id,username,display_name,bio&visibility=eq.public&or=(username.ilike.*$safe*,display_name.ilike.*$safe*)&limit=20").optJSONArray("data")?:JSONArray() }\n    fun profileFor(id:String):JSONObject { val a=get("/rest/v1/profiles?select=id,username,display_name,avatar_path,bio,visibility&id=eq.$id").optJSONArray("data");return a?.optJSONObject(0)?:JSONObject() }\n    fun reviews(placeId:String):JSONArray=get("/rest/v1/reviews?select=*&place_id=eq.$placeId&order=created_at.desc").optJSONArray("data")?:JSONArray()\n    fun media(placeId:String):JSONArray=get("/rest/v1/media_links?select=*&place_id=eq.$placeId&order=created_at.desc").optJSONArray("data")?:JSONArray()\n    fun photos(placeId:String):JSONArray=get("/rest/v1/place_photos?select=*&place_id=eq.$placeId&order=created_at.desc").optJSONArray("data")?:JSONArray()
     fun respondFriend(id:String,accept:Boolean){patch("friendships","id=eq.$id",JSONObject().put("status",if(accept)"accepted" else "blocked"))}
-    fun feed():JSONArray=get("/rest/v1/activity_events?select=*,profiles:actor_id(display_name,username),places:place_id(name,address)&order=created_at.desc&limit=50").optJSONArray("data")?:JSONArray()
+    fun feed():JSONArray {
+        val events=get("/rest/v1/activity_events?select=*&order=created_at.desc&limit=50").optJSONArray("data")?:JSONArray()
+        val ids=(0 until events.length()).mapNotNull { events.optJSONObject(it)?.optString("actor_id") }.distinct()
+        if(ids.isEmpty())return events
+        val profiles=get("/rest/v1/profiles?select=id,display_name,username&id=in.()})").optJSONArray("data")?:JSONArray()
+        val byId=(0 until profiles.length()).mapNotNull{profiles.optJSONObject(it)}.associateBy{it.optString("id")}
+        for(i in 0 until events.length()) {
+            val event=events.optJSONObject(i)?:continue
+            val profile=byId[event.optString("actor_id")]
+            if(profile!=null)event.put("profiles",profile)
+        }
+        return events
+    }
     fun collections():JSONArray {val s=session?:return JSONArray();return get("/rest/v1/collections?select=*&owner_id=eq.${s.userId}&order=created_at.desc").optJSONArray("data")?:JSONArray()}
     fun addPhoto(placeId:String,bytes:ByteArray,mime:String,caption:String=""):String {
         val s=session?:throw IOException("Sign in required");val path="${s.userId}/$placeId/${System.currentTimeMillis()}.jpg";upload(path,bytes,mime);post("place_photos",JSONObject().put("owner_id",s.userId).put("place_id",placeId).put("storage_path",path).put("caption",caption));return path
