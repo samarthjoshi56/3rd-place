@@ -128,9 +128,9 @@ class RoamlyApi(context:Context) {
     }
     fun removeSavedPlace(placeId:String) {
         val s=session?:throw IOException("Sign in required")
-        delete("saved_places","user_id=eq.${s.userId}&place_id=eq.$"+"placeId")
+        delete("saved_places","user_id=eq.${s.userId}&place_id=eq.${placeId}")
     }
-    fun removeFriendship(friendshipId:String) { delete("friendships","id=eq.$"+"friendshipId") }
+    fun removeFriendship(friendshipId:String) { delete("friendships","id=eq.${friendshipId}") }
     fun profile():JSONObject {val s=session?:return JSONObject();val a=get("/rest/v1/profiles?select=*&id=eq.${s.userId}").optJSONArray("data");return a?.optJSONObject(0)?:JSONObject()}
     fun findPeople(q:String):JSONArray=get("/rest/v1/profiles?select=id,username,display_name,bio&username=ilike.*$q*&limit=20").optJSONArray("data")?:JSONArray()
     fun sendFriend(id:String){val s=session?:throw IOException("Sign in required");post("friendships",JSONObject().put("requester_id",s.userId).put("addressee_id",id).put("status","pending"))}
