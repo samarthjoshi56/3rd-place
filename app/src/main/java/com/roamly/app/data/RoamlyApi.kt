@@ -113,7 +113,7 @@ class RoamlyApi(context:Context) {
         runCatching { post("activity_events",JSONObject().put("actor_id",s.userId).put("event_type","created_place").put("place_id",id).put("visibility",visibility)) }
         return id
     }
-    fun savePlace(id:String){val s=session?:throw IOException("Sign in required");post("saved_places",JSONObject().put("user_id",s.userId).put("place_id",id))}
+    fun savePlace(id:String){val s=session?:throw IOException("Sign in required");post("saved_places",JSONObject().put("user_id",s.userId).put("place_id",id),"resolution=merge-duplicates,return=minimal");runCatching{post("activity_events",JSONObject().put("actor_id",s.userId).put("event_type","saved").put("place_id",id).put("visibility","private"))}}
     fun visitPlace(id:String,note:String="",visibility:String="private"){val s=session?:throw IOException("Sign in required");post("visits",JSONObject().put("user_id",s.userId).put("place_id",id).put("note",note).put("visibility",visibility));post("activity_events",JSONObject().put("actor_id",s.userId).put("event_type","visited").put("place_id",id).put("visibility",visibility))}
     fun review(id:String,rating:Int,body:String,visibility:String){val s=session?:throw IOException("Sign in required");val payload=JSONObject().put("user_id",s.userId).put("place_id",id).put("rating",rating).put("body",body).put("visibility",visibility);val existing=get("/rest/v1/reviews?select=id&user_id=eq.${s.userId}&place_id=eq.$id").optJSONArray("data");if(existing!=null&&existing.length()>0)patch("reviews","user_id=eq.${s.userId}&place_id=eq.$id",payload)else post("reviews",payload)}
     fun addMedia(id:String,provider:String,url:String){val s=session?:throw IOException("Sign in required");if(!MediaLinkValidator.isAllowed(provider,url))throw IOException("Enter a valid HTTPS Instagram or YouTube link.");post("media_links",JSONObject().put("owner_id",s.userId).put("place_id",id).put("provider",provider).put("url",url))}
@@ -124,7 +124,7 @@ class RoamlyApi(context:Context) {
         patch("profiles","id=eq.${s.userId}",JSONObject().put("username",username).put("bio",bio).put("display_name",displayName))
     }
     fun addToCollection(collectionId:String,placeId:String) {
-        post("collection_places",JSONObject().put("collection_id",collectionId).put("place_id",placeId))
+        post("collection_places",JSONObject().put("collection_id",collectionId).put("place_id",placeId),"resolution=merge-duplicates,return=minimal")
     }
     fun removeSavedPlace(placeId:String) {
         val s=session?:throw IOException("Sign in required")
