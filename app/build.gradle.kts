@@ -1,15 +1,3 @@
-val roamlySupabaseUrl = (project.findProperty("SUPABASE_URL") as String?)?.takeIf { it.isNotBlank() }
-    ?: System.getenv("SUPABASE_URL")?.takeIf { it.isNotBlank() }
-    ?: "https://dgrvddjhtvsihvwaixfx.supabase.co"
-val roamlySupabaseKey = (project.findProperty("SUPABASE_PUBLISHABLE_KEY") as String?)?.takeIf { it.isNotBlank() }
-    ?: System.getenv("SUPABASE_PUBLISHABLE_KEY")?.takeIf { it.isNotBlank() }
-    ?: "sb_publishable_4A5P33OF2_KewdfOuhhVJA_rk0uKktS"
-
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
-}
 
 android {
     namespace = "com.roamly.app"
@@ -24,6 +12,20 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"$roamlySupabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$roamlySupabaseKey\"")
     }
+
+val roamlySupabaseUrl = (project.findProperty("SUPABASE_URL") as String?)?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SUPABASE_URL")?.takeIf { it.isNotBlank() }
+    ?: "https://dgrvddjhtvsihvwaixfx.supabase.co"
+val roamlySupabaseKey = (project.findProperty("SUPABASE_PUBLISHABLE_KEY") as String?)?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SUPABASE_PUBLISHABLE_KEY")?.takeIf { it.isNotBlank() }
+    ?: "sb_publishable_4A5P33OF2_KewdfOuhhVJA_rk0uKktS"
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
 
     buildFeatures {
         compose = true
