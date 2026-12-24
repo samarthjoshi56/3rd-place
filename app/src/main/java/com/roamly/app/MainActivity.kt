@@ -356,9 +356,11 @@ private suspend fun currentLocation(context: Context): Location? {
     if (last != null && System.currentTimeMillis() - last.time < 120_000) return last
     return withTimeoutOrNull(12_000) {
         suspendCancellableCoroutine { continuation ->
-            val listener = LocationListener { location ->
-                if (continuation.isActive) continuation.resume(location)
-                runCatching { manager.removeUpdates(this) }
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    if (continuation.isActive) continuation.resume(location)
+                    runCatching { manager.removeUpdates(this) }
+                }
             }
             try {
                 val provider = if (fine && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
