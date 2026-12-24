@@ -50,6 +50,7 @@ import org.json.JSONObject
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMap
@@ -109,6 +110,15 @@ private fun RoamlyApp() {
     var authName by remember { mutableStateOf("") }
     var register by remember { mutableStateOf(false) }
     var mapObject by remember { mutableStateOf<MapLibreMap?>(null) }
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.any { it }) {
+            scope.launch {
+                val location = withContext(Dispatchers.IO) { lastKnownLocation(context) }
+                if (location != null) mapObject?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 14.0))
+                else notice = "No recent GPS fix. Move outdoors and try again."
+            }
+        } else notice = "Location permission was not granted."
+    }
 
     fun reload() {
         if (api.session == null) { session = null; return }
@@ -199,7 +209,12 @@ private fun RoamlyApp() {
                     if (notice.isNotBlank()) MessageStrip(notice, false) { notice = "" }
                     when (tab) {
                         0 -> ExploreScreen(
-                            search, { search = it }, places, results, mapObject,
+                            search, { search = it }, places, results, mapObject, onMapReady = { mapObject = it }, onLocate = {
+                                val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                if (fine || coarse) { scope.launch { val loc = withContext(Dispatchers.IO) { lastKnownLocation(context) }; if (loc != null) mapObject?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 14.0)) else notice = "No recent GPS fix available." } }
+                                else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                            },
                             onSearch = { q ->
                                 if (q.isBlank()) { results = emptyList(); return@ExploreScreen }
                                 task { results = withContext(Dispatchers.IO) { api.parsePlaces(api.photon(q)) } }
@@ -265,6 +280,18 @@ private fun RoamlyApp() {
     }
 }
 
+private fun lastKnownLocation(context: Context): Location? {
+    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    if (!fine && !coarse) return null
+    val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    return try {
+        listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).mapNotNull { provider ->
+            runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+        }.maxByOrNull { it.time }
+    } catch (_: SecurityException) { null }
+}
+
 private fun placeJson(p: PlaceDto) = JSONObject().put("id", p.id).put("name", p.name).put("address", p.address).put("category", p.category).put("description", p.description).put("latitude", p.latitude).put("longitude", p.longitude).put("saved", p.saved).put("visited", p.visited)
 private fun jsonPlace(o: JSONObject) = PlaceDto(o.getString("id"), o.getString("name"), o.optString("address"), o.optString("category"), o.optString("description"), if (o.isNull("latitude")) null else o.optDouble("latitude"), if (o.isNull("longitude")) null else o.optDouble("longitude"), null, o.optBoolean("saved"), o.optBoolean("visited"))
 private fun ensureCloudPlace(api: RoamlyApi, p: PlaceDto): String = if (p.id.startsWith("photon:") || p.id.isBlank()) api.createPlace(p) else p.id
@@ -292,7 +319,7 @@ private fun AuthScreen(register: Boolean, onRegister: (Boolean) -> Unit, name: S
 }
 
 @Composable
-private fun ExploreScreen(query: String, onQuery: (String) -> Unit, places: List<PlaceDto>, results: List<PlaceDto>, mapObject: MapLibreMap?, onSearch: (String) -> Unit, onSave: (PlaceDto) -> Unit, onVisit: (PlaceDto) -> Unit, onDetails: (PlaceDto) -> Unit, onPeople: () -> Unit) {
+private fun ExploreScreen(query: String, onQuery: (String) -> Unit, places: List<PlaceDto>, results: List<PlaceDto>, mapObject: MapLibreMap?, onMapReady: (MapLibreMap) -> Unit, onLocate: () -> Unit, onSearch: (String) -> Unit, onSave: (PlaceDto) -> Unit, onVisit: (PlaceDto) -> Unit, onDetails: (PlaceDto) -> Unit, onPeople: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(query, onQuery, Modifier.weight(1f), placeholder = { Text("Search places and areas") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = RoundedCornerShape(15.dp))
@@ -300,7 +327,16 @@ private fun ExploreScreen(query: String, onQuery: (String) -> Unit, places: List
             IconButton(onClick = onPeople) { Icon(Icons.Default.PersonAdd, "Find friends") }
         }
         Text("MAP · OPENSTREETMAP", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 5.dp))
-        OpenMap(Modifier.fillMaxWidth().height(205.dp), onReady = { })
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) { TextButton(onClick = onLocate) { Icon(Icons.Default.MyLocation, null); Spacer(Modifier.width(4.dp)); Text("My location") } }
+        OpenMap(Modifier.fillMaxWidth().height(205.dp), onReady = onMapReady)
+        LaunchedEffect(mapObject, places, results) {
+            mapObject?.let { map ->
+                map.clear()
+                (results.ifEmpty { places }).filter { it.latitude != null && it.longitude != null }.forEach { p ->
+                    map.addMarker(MarkerOptions().position(LatLng(p.latitude!!, p.longitude!!)).title(p.name).snippet(p.address))
+                }
+            }
+        }
         Text(if (results.isNotEmpty()) "Search results" else "Your places", fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
         val visible = if (results.isNotEmpty()) results else places
         if (visible.isEmpty()) EmptyState("No places yet", "Search for a place or add one to start your journal.")
