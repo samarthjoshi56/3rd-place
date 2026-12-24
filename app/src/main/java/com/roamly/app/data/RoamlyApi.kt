@@ -120,9 +120,19 @@ class RoamlyApi(context:Context) {
         val raw=get("/rest/v1/places?select=id,name,address,category,description,latitude,longitude&order=created_at.desc&limit=100").optJSONArray("data")?:JSONArray()
         val saved=get("/rest/v1/saved_places?select=place_id&user_id=eq.${s.userId}").optJSONArray("data")?:JSONArray()
         val visited=get("/rest/v1/visits?select=place_id&user_id=eq.${s.userId}").optJSONArray("data")?:JSONArray()
+        val reviewRows=get("/rest/v1/reviews?select=place_id,rating&limit=500").optJSONArray("data")?:JSONArray()
         val saves=(0 until saved.length()).mapNotNull{saved.optJSONObject(it)?.optString("place_id")}.toSet()
         val visits=(0 until visited.length()).mapNotNull{visited.optJSONObject(it)?.optString("place_id")}.toSet()
-        return (0 until raw.length()).mapNotNull{i->val o=raw.optJSONObject(i)?:return@mapNotNull null;PlaceDto(o.getString("id"),o.optString("name"),o.optString("address"),o.optString("category"),o.optString("description"),if(o.isNull("latitude"))null else o.optDouble("latitude"),if(o.isNull("longitude"))null else o.optDouble("longitude"),null,o.getString("id") in saves,o.getString("id") in visits)}
+        val ratingGroups=(0 until reviewRows.length()).mapNotNull{reviewRows.optJSONObject(it)}.groupBy{it.optString("place_id")}
+        return (0 until raw.length()).mapNotNull{i->
+            val o=raw.optJSONObject(i)?:return@mapNotNull null
+            val id=o.getString("id")
+            val ratings=ratingGroups[id].orEmpty().map{it.optInt("rating")}
+            PlaceDto(id,o.optString("name"),o.optString("address"),o.optString("category"),o.optString("description"),
+                if(o.isNull("latitude"))null else o.optDouble("latitude"),
+                if(o.isNull("longitude"))null else o.optDouble("longitude"),
+                ratings.takeIf{it.isNotEmpty()}?.average(),id in saves,id in visits)
+        }
     }
     fun createPlace(p:PlaceDto,visibility:String="private"):String {
         val s=session?:throw IOException("Sign in required")
