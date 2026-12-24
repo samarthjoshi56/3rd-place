@@ -102,7 +102,7 @@ class RoamlyApi(context:Context) {
     fun createPlace(p:PlaceDto,visibility:String="private"):String {
         val s=session?:throw IOException("Sign in required")
         val o=JSONObject().put("created_by",s.userId).put("name",p.name).put("address",p.address).put("category",p.category).put("description",p.description).put("visibility",visibility)
-        if(p.latitude!=null&&p.longitude!=null)o.put("location","SRID=4326;POINT(${p.longitude} ${p.latitude})")
+        if(p.latitude!=null&&p.longitude!=null)o.put("latitude",p.latitude).put("longitude",p.longitude).put("location","SRID=4326;POINT(${p.longitude} ${p.latitude})")
         val arr=post("places",o).optJSONArray("data")?:throw IOException("Place was not created")
         val id=arr.getJSONObject(0).getString("id")
         return id
@@ -125,10 +125,16 @@ class RoamlyApi(context:Context) {
         val profilePath = "/rest/v1/profiles?select=id,display_name,username&id=in.(" + ids.joinToString(",") + ")"
         val profiles=get(profilePath).optJSONArray("data")?:JSONArray()
         val byId=(0 until profiles.length()).mapNotNull{profiles.optJSONObject(it)}.associateBy{it.optString("id")}
+        val placeIds=(0 until events.length()).mapNotNull{events.optJSONObject(it)?.optString("place_id")?.takeIf{v->v.isNotBlank() && v!="null"}}.distinct()
+        val placeMap=if(placeIds.isEmpty()) emptyMap() else {
+            val path="/rest/v1/places?select=id,name,address&id=in.("+placeIds.joinToString(",")+")"
+            val rows=get(path).optJSONArray("data")?:JSONArray()
+            (0 until rows.length()).mapNotNull{rows.optJSONObject(it)}.associateBy{it.optString("id")}
+        }
         for(i in 0 until events.length()) {
             val event=events.optJSONObject(i)?:continue
-            val profile=byId[event.optString("actor_id")]
-            if(profile!=null)event.put("profiles",profile)
+            byId[event.optString("actor_id")]?.let{event.put("profiles",it)}
+            placeMap[event.optString("place_id")]?.let{event.put("places",it)}
         }
         return events
     }
