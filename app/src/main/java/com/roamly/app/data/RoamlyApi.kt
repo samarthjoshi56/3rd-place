@@ -180,7 +180,7 @@ class RoamlyApi(context:Context) {
     fun reviews(placeId:String):JSONArray=get("/rest/v1/reviews?select=*&place_id=eq.$placeId&order=created_at.desc").optJSONArray("data")?:JSONArray()
     fun media(placeId:String):JSONArray=get("/rest/v1/media_links?select=*&place_id=eq.$placeId&order=created_at.desc").optJSONArray("data")?:JSONArray()
     fun photos(placeId:String):JSONArray=get("/rest/v1/place_photos?select=*&place_id=eq.$placeId&order=created_at.desc").optJSONArray("data")?:JSONArray()
-    fun respondFriend(id:String,accept:Boolean){patch("friendships","id=eq.$id",JSONObject().put("status",if(accept)"accepted" else "blocked"))}
+    fun respondFriend(id:String,accept:Boolean){if(accept)patch("friendships","id=eq.$id",JSONObject().put("status","accepted"))else delete("friendships","id=eq.$id")}
     fun feed():JSONArray {
         val events=get("/rest/v1/activity_events?select=*&order=created_at.desc&limit=50").optJSONArray("data")?:JSONArray()
         val ids=(0 until events.length()).mapNotNull { events.optJSONObject(it)?.optString("actor_id") }.distinct()
