@@ -156,13 +156,13 @@ private fun RoamlyApp() {
                 friends = data.third
                 feed = withContext(Dispatchers.IO) { api.feed() }
                 collections = withContext(Dispatchers.IO) { api.collections() }
-                places.forEach { p -> offline.cachePlace(p.id, placeJson(p)) }
+                places.forEach { p -> offline.cachePlace(api.session!!.userId, p.id, placeJson(p)) }
                 session = api.session
                 error = ""
             } catch (e: Exception) {
                 error = e.message ?: "Could not load Roamly data."
                 if (places.isEmpty()) {
-                    places = offline.cachedPlaces().mapNotNull { json ->
+                    places = offline.cachedPlaces(api.session?.userId.orEmpty()).mapNotNull { json ->
                         runCatching { jsonPlace(json) }.getOrNull()
                     }
                     notice = "Showing saved offline data. Changes will sync when the network returns."
@@ -286,7 +286,7 @@ private fun RoamlyApp() {
                                 val id = ensureCloudPlace(api, offline, p)
                                 withContext(Dispatchers.IO) {
                                     try { api.savePlace(id) }
-                                    catch (_: Exception) { offline.enqueue("saved_places", JSONObject().put("user_id", api.session!!.userId).put("place_id", id)); offline.cachePlace(id, placeJson(p.copy(id = id, saved = true))); notice = "Saved offline. It will sync when you reconnect." }
+                                    catch (_: Exception) { offline.enqueue("saved_places", JSONObject().put("user_id", api.session!!.userId).put("place_id", id)); offline.cachePlace(api.session!!.userId, id, placeJson(p.copy(id = id, saved = true))); notice = "Saved offline. It will sync when you reconnect." }
                                 }
                                 if (notice.isBlank()) notice = "Saved to your places."
                             } },
@@ -297,7 +297,7 @@ private fun RoamlyApp() {
                                     catch (_: Exception) {
                                         offline.enqueue("visits", JSONObject().put("user_id", api.session!!.userId).put("place_id", id).put("note", p.description).put("visibility", visibility))
                                         offline.enqueue("activity_events", JSONObject().put("actor_id", api.session!!.userId).put("event_type", "visited").put("place_id", id).put("visibility", visibility))
-                                        offline.cachePlace(id, placeJson(p.copy(id = id, visited = true)))
+                                        offline.cachePlace(api.session!!.userId, id, placeJson(p.copy(id = id, visited = true)))
                                         notice = "Visit saved offline. It will sync when you reconnect."
                                     }
                                 }
@@ -324,7 +324,7 @@ private fun RoamlyApp() {
                     catch (e: Exception) {
                         val localId = java.util.UUID.randomUUID().toString()
                         offline.enqueue("places", JSONObject().put("id", localId).put("created_by", api.session!!.userId).put("name", dto.name).put("address", dto.address).put("category", dto.category).put("description", dto.description).put("visibility", visibility))
-                        offline.cachePlace(localId, placeJson(dto.copy(id = localId)))
+                        offline.cachePlace(api.session!!.userId, localId, placeJson(dto.copy(id = localId)))
                         notice = "Saved offline. It will sync when you reconnect."
                     }
                 }
@@ -338,7 +338,7 @@ private fun RoamlyApp() {
         selected?.let { place ->
             PlaceDetailsDialog(
                 place, visibility, { visibility = it }, collections, detailReviews, detailMedia, detailPhotoUrls, onDismiss = { selected = null },
-                onAddToCollection = { collectionId -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.addToCollection(collectionId, id) } catch (_: Exception) { offline.enqueue("collection_places", JSONObject().put("collection_id", collectionId).put("place_id", id)); notice = "Saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Added to collection."; selected = null } },
+                onAddToCollection = { collectionId -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.addToCollection(collectionId, id) } catch (_: Exception) { offline.enqueue("collection_places", JSONObject().put("collection_id", collectionId).put("place_id", id), api.session!!.userId); notice = "Saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Added to collection."; selected = null } },
                 onReview = { rating, body -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.review(id, rating, body, visibility) } catch (_: Exception) { offline.enqueue("reviews", JSONObject().put("user_id", api.session!!.userId).put("place_id", id).put("rating", rating).put("body", body).put("visibility", visibility)); notice = "Review saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Review saved."; selected = null } },
                 onMedia = { provider, url -> if (!MediaLinkValidator.isAllowed(provider, url)) error = "Enter a valid HTTPS Instagram or YouTube link." else task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.addMedia(id, provider, url) } catch (_: Exception) { offline.enqueue("media_links", JSONObject().put("owner_id", api.session!!.userId).put("place_id", id).put("provider", provider).put("url", url)); notice = "Link saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Link saved."; selected = null } },
                 onPhoto = { uri ->
@@ -401,7 +401,7 @@ private fun ensureCloudPlace(api: RoamlyApi, offline: OfflineStore, p: PlaceDto)
         val id = java.util.UUID.randomUUID().toString()
         val userId = api.session?.userId ?: throw IllegalStateException("Sign in required")
         offline.enqueue("places", JSONObject().put("id", id).put("created_by", userId).put("name", p.name).put("address", p.address).put("category", p.category).put("description", p.description).put("visibility", "private"))
-        offline.cachePlace(id, placeJson(p.copy(id = id)))
+        offline.cachePlace(userId, id, placeJson(p.copy(id = id)))
         id
     }
 }
