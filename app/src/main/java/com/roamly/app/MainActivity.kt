@@ -10,6 +10,7 @@ import android.location.LocationListener
 import android.os.Looper
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -124,6 +125,9 @@ private fun RoamlyApp() {
     var authName by remember { mutableStateOf("") }
     var register by remember { mutableStateOf(false) }
     var mapObject by remember { mutableStateOf<MapLibreMap?>(null) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notice = if (granted) "Notifications enabled." else "Notifications remain disabled."
+    }
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) {
             scope.launch {
@@ -298,7 +302,7 @@ private fun RoamlyApp() {
                         2 -> FriendsScreen(friends, feed, { showPeople = true }, { id -> task { withContext(Dispatchers.IO) { api.respondFriend(id, true) }; notice = "Friend request accepted." } }, { id -> task { withContext(Dispatchers.IO) { api.respondFriend(id, false) } } })
                         3 -> PlaceListScreen("Your journal", places.filter { it.visited }, "Places you visit will appear here.", { selected = it })
                         4 -> CollectionsScreen(collections)
-                        else -> ProfileScreen(profile, places.count { it.visited }, places.count { it.saved }, visibility, { v -> visibility = v; task { withContext(Dispatchers.IO) { api.updatePrivacy(v) }; notice = "Privacy updated." } }, { username, bio, displayName -> task { withContext(Dispatchers.IO) { api.updateProfile(username, bio, displayName) }; notice = "Profile updated." } }, { task { withContext(Dispatchers.IO) { api.signOut() }; session = null; tab = 0 } })
+                        else -> ProfileScreen(profile, places.count { it.visited }, places.count { it.saved }, visibility, { v -> visibility = v; task { withContext(Dispatchers.IO) { api.updatePrivacy(v) }; notice = "Privacy updated." } }, { username, bio, displayName -> task { withContext(Dispatchers.IO) { api.updateProfile(username, bio, displayName) }; notice = "Profile updated." } }, { if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else notice = "Notifications are enabled on this Android version." }, { task { withContext(Dispatchers.IO) { api.signOut() }; session = null; tab = 0 } })
                     }
                 }
             }
@@ -533,7 +537,7 @@ private fun CollectionsScreen(collections: JSONArray) {
 }
 
 @Composable
-private fun ProfileScreen(profile: JSONObject, visited: Int, saved: Int, visibility: String, onPrivacy: (String) -> Unit, onProfileEdit: (String, String, String) -> Unit, onSignOut: () -> Unit) {
+private fun ProfileScreen(profile: JSONObject, visited: Int, saved: Int, visibility: String, onPrivacy: (String) -> Unit, onProfileEdit: (String, String, String) -> Unit, onEnableNotifications: () -> Unit, onSignOut: () -> Unit) {
     var username by remember(profile) { mutableStateOf(profile.optString("username")) }
     var bio by remember(profile) { mutableStateOf(profile.optString("bio")) }
     var displayName by remember(profile) { mutableStateOf(profile.optString("display_name")) }
@@ -552,6 +556,7 @@ private fun ProfileScreen(profile: JSONObject, visited: Int, saved: Int, visibil
                 Column { Text(value.replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.Medium); Text(when(value){"private"->"Only you can see your profile";"friends"->"Only accepted friends can see it";else->"Anyone signed in can see it"}, color = Muted, fontSize = 12.sp) }
             }
         }
+        OutlinedButton(onClick = onEnableNotifications, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.NotificationsActive, null); Spacer(Modifier.width(8.dp)); Text("Enable notifications") }
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Logout, null); Spacer(Modifier.width(8.dp)); Text("Sign out") }
     }
 }
