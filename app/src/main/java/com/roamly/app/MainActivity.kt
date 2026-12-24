@@ -319,7 +319,9 @@ private fun RoamlyApp() {
                 withContext(Dispatchers.IO) {
                     try { api.createPlace(dto, visibility) }
                     catch (e: Exception) {
-                        offline.enqueue("places", JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("created_by", api.session!!.userId).put("name", dto.name).put("address", dto.address).put("category", dto.category).put("description", dto.description).put("visibility", visibility))
+                        val localId = java.util.UUID.randomUUID().toString()
+                        offline.enqueue("places", JSONObject().put("id", localId).put("created_by", api.session!!.userId).put("name", dto.name).put("address", dto.address).put("category", dto.category).put("description", dto.description).put("visibility", visibility))
+                        offline.cachePlace(localId, placeJson(dto.copy(id = localId)))
                         notice = "Saved offline. It will sync when you reconnect."
                     }
                 }
