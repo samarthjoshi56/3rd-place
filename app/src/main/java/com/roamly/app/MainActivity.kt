@@ -322,7 +322,7 @@ private fun RoamlyApp() {
             }
         })
         if (showCollection) CollectionDialog(collectionName, { collectionName = it }, collectionDescription, { collectionDescription = it }, visibility, { visibility = it }, { showCollection = false }, {
-            task { withContext(Dispatchers.IO) { api.createCollection(collectionName.trim(), collectionDescription.trim(), visibility) }; collectionName = ""; collectionDescription = ""; showCollection = false }
+            task { withContext(Dispatchers.IO) { try { api.createCollection(collectionName.trim(), collectionDescription.trim(), visibility) } catch (_: Exception) { offline.enqueue("collections", JSONObject().put("owner_id", api.session!!.userId).put("name", collectionName.trim()).put("description", collectionDescription.trim()).put("visibility", visibility)); notice = "Collection saved offline. It will sync when you reconnect." } }; collectionName = ""; collectionDescription = ""; showCollection = false }
         })
         if (showPeople) PeopleDialog(personQuery, { personQuery = it; if (it.length >= 2) task { people = withContext(Dispatchers.IO) { api.searchPeople(it) } } }, people, onDismiss = { showPeople = false }, onAdd = { id -> task { withContext(Dispatchers.IO) { api.sendFriend(id) }; notice = "Friend request sent."; showPeople = false } })
         selected?.let { place ->
