@@ -23,7 +23,7 @@ data class PlaceDto(
 class RoamlyApi(context:Context) {
     private val prefs = EncryptedSharedPreferences.create(
         context,
-        "roamly_session",
+        "roamly_session_secure",
         MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
         EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
