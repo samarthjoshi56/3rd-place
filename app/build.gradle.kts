@@ -1,3 +1,10 @@
+val roamlySupabaseUrl = (project.findProperty("SUPABASE_URL") as String?)?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SUPABASE_URL")?.takeIf { it.isNotBlank() }
+    ?: "https://dgrvddjhtvsihvwaixfx.supabase.co"
+val roamlySupabaseKey = (project.findProperty("SUPABASE_PUBLISHABLE_KEY") as String?)?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SUPABASE_PUBLISHABLE_KEY")?.takeIf { it.isNotBlank() }
+    ?: "sb_publishable_4A5P33OF2_KewdfOuhhVJA_rk0uKktS"
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,8 +21,8 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
-        buildConfigField("String", "SUPABASE_URL", "\"${project.findProperty("SUPABASE_URL") ?: System.getenv("SUPABASE_URL") ?: "https://dgrvddjhtvsihvwaixfx.supabase.co"}\"")
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${project.findProperty("SUPABASE_PUBLISHABLE_KEY") ?: System.getenv("SUPABASE_PUBLISHABLE_KEY") ?: "sb_publishable_4A5P33OF2_KewdfOuhhVJA_rk0uKktS"}\"")
+        buildConfigField("String", "SUPABASE_URL", "\"$roamlySupabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$roamlySupabaseKey\"")
     }
 
     buildFeatures {
@@ -49,6 +56,7 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.maplibre.gl:android-sdk:11.8.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
