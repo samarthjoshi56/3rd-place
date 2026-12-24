@@ -1,6 +1,7 @@
 -- Roamly initial schema. Apply with Supabase CLI or SQL editor.
 create extension if not exists pgcrypto;
 create extension if not exists postgis with schema extensions;
+create schema if not exists private;
 
 create type public.profile_visibility as enum ('private','friends','public');
 create type public.friendship_status as enum ('pending','accepted','blocked');
@@ -199,9 +200,9 @@ create policy "friendship participants read" on public.friendships for select to
 using(requester_id=auth.uid() or addressee_id=auth.uid());
 create policy "send friend request" on public.friendships for insert to authenticated
 with check(requester_id=auth.uid() and status='pending');
-create policy "friendship participants update" on public.friendships for update to authenticated
-using(addressee_id=auth.uid() or requester_id=auth.uid())
-with check((addressee_id=auth.uid() or requester_id=auth.uid()) and status in ('pending','accepted','blocked'));
+create policy "recipient responds to friend request" on public.friendships for update to authenticated
+using(addressee_id=auth.uid() and status='pending')
+with check(addressee_id=auth.uid() and status in ('accepted','blocked'));
 create policy "friendship participant delete" on public.friendships for delete to authenticated
 using(requester_id=auth.uid() or addressee_id=auth.uid());
 
@@ -282,3 +283,9 @@ do $$ begin
     begin alter publication supabase_realtime add table public.reviews; exception when duplicate_object then null; end;
   end if;
 end $$;
+
+
+-- Explicit Data API grants. RLS remains the access-control boundary.
+grant usage on schema public to authenticated;
+grant select,insert,update,delete on all tables in schema public to authenticated;
+grant usage,select on all sequences in schema public to authenticated;
