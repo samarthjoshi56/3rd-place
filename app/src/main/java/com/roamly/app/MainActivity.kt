@@ -41,7 +41,7 @@ import androidx.work.WorkManager
 import com.roamly.app.data.OfflineStore
 import com.roamly.app.data.PlaceDto
 import com.roamly.app.data.RoamlyApi
-import com.roamly.app.sync.SyncWorker
+import com.roamly.app.sync.SyncWorker\nimport com.roamly.app.sync.RealtimeClient\nimport com.roamly.app.notifications.RoamlyNotifications
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -159,6 +159,20 @@ private fun RoamlyApp() {
     }
 
     LaunchedEffect(session?.userId) { if (session != null) reload() }
+    DisposableEffect(session?.userId) {
+        val realtime = if (session != null) RealtimeClient(api) { table ->
+            scope.launch {
+                if (table == "friendships") RoamlyNotifications.show(context, "Roamly", "Your friend circle has an update.")
+                if (table == "activity_events") RoamlyNotifications.show(context, "Roamly", "New activity from your circle.")
+                runCatching {
+                    feed = withContext(Dispatchers.IO) { api.feed() }
+                    friends = withContext(Dispatchers.IO) { api.friends() }
+                }
+            }
+        } else null
+        realtime?.connect()
+        onDispose { realtime?.close() }
+    }
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Forest, onPrimary = Color.White, background = Paper, surface = Color.White, onSurface = Ink)) {
         if (session == null) {
