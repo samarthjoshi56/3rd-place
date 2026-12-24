@@ -145,33 +145,33 @@ create table public.notification_tokens (
 
 create or replace function private.are_friends(a uuid,b uuid)
 returns boolean language sql stable security definer
-set search_path = '' as $$
-  select exists (
+set search_path = pg_catalog as $function$
+  select case when a <> auth.uid() and b <> auth.uid() then false else exists (
     select 1 from public.friendships f
     where f.status='accepted'
       and ((f.requester_id=a and f.addressee_id=b) or (f.requester_id=b and f.addressee_id=a))
-  );
-$$;
+  ) end;
+$function$;
 revoke all on function private.are_friends(uuid,uuid) from public;
 grant usage on schema private to authenticated;
 grant execute on function private.are_friends(uuid,uuid) to authenticated;
 
 create or replace function public.handle_new_user()
-returns trigger language plpgsql security definer set search_path = '' as $$
+returns trigger language plpgsql security definer set search_path = pg_catalog, public as $function$
 begin
   insert into public.profiles(id,display_name)
   values(new.id, coalesce(new.raw_user_meta_data->>'display_name',''))
   on conflict(id) do nothing;
   return new;
 end;
-$$;
+$function$;
 create trigger on_auth_user_created after insert on auth.users
 for each row execute procedure public.handle_new_user();
 
 create or replace function public.set_updated_at()
-returns trigger language plpgsql set search_path = '' as $$
+returns trigger language plpgsql set search_path = pg_catalog as $function$
 begin new.updated_at=now(); return new; end;
-$$;
+$function$;
 do $$ declare t text; begin
   foreach t in array array['profiles','friendships','places','reviews','collections'] loop
     execute format('create trigger set_updated_at before update on public.%I for each row execute procedure public.set_updated_at()',t);
@@ -265,7 +265,7 @@ on conflict(id) do nothing;
 create policy "photo storage read by owner or shared place" on storage.objects for select to authenticated
 using(bucket_id='roamly-photos' and (owner_id=auth.uid()::text or exists(
   select 1 from public.place_photos ph join public.places p on p.id=ph.place_id
-  where ph.storage_path=name and (p.visibility='public' or (p.visibility='friends' and private.are_friends(auth.uid(),p.created_by))
+  where ph.storage_path=name and (p.visibility='public' or (p.visibility='friends' and private.are_friends(auth.uid(),p.created_by)))
 )));
 create policy "photo storage insert own folder" on storage.objects for insert to authenticated
 with check(bucket_id='roamly-photos' and (storage.foldername(name))[1]=auth.uid()::text);
