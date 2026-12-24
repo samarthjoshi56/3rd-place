@@ -250,7 +250,7 @@ private fun RoamlyApp() {
                         2 -> FriendsScreen(friends, feed, { showPeople = true }, { id -> task { withContext(Dispatchers.IO) { api.respondFriend(id, true) }; notice = "Friend request accepted." } }, { id -> task { withContext(Dispatchers.IO) { api.respondFriend(id, false) } } })
                         3 -> PlaceListScreen("Your journal", places.filter { it.visited }, "Places you visit will appear here.", { selected = it })
                         4 -> CollectionsScreen(collections)
-                        else -> ProfileScreen(profile, places.count { it.visited }, places.count { it.saved }, visibility, { v -> visibility = v; task { withContext(Dispatchers.IO) { api.updatePrivacy(v) }; notice = "Privacy updated." } }, { task { withContext(Dispatchers.IO) { api.signOut() }; session = null; tab = 0 } })
+                        else -> ProfileScreen(profile, places.count { it.visited }, places.count { it.saved }, visibility, { v -> visibility = v; task { withContext(Dispatchers.IO) { api.updatePrivacy(v) }; notice = "Privacy updated." } }, { username, bio, displayName -> task { withContext(Dispatchers.IO) { api.updateProfile(username, bio, displayName) }; notice = "Profile updated." } }, { task { withContext(Dispatchers.IO) { api.signOut() }; session = null; tab = 0 } })
                     }
                 }
             }
@@ -454,12 +454,17 @@ private fun CollectionsScreen(collections: JSONArray) {
 }
 
 @Composable
-private fun ProfileScreen(profile: JSONObject, visited: Int, saved: Int, visibility: String, onPrivacy: (String) -> Unit, onSignOut: () -> Unit) {
+private fun ProfileScreen(profile: JSONObject, visited: Int, saved: Int, visibility: String, onPrivacy: (String) -> Unit, onProfileEdit: (String, String, String) -> Unit, onSignOut: () -> Unit) {
+    var username by remember(profile) { mutableStateOf(profile.optString("username")) }
+    var bio by remember(profile) { mutableStateOf(profile.optString("bio")) }
+    var displayName by remember(profile) { mutableStateOf(profile.optString("display_name")) }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Surface(color = Color(0xFFE4EAE2), shape = CircleShape, modifier = Modifier.size(64.dp)) { Box(contentAlignment = Alignment.Center) { Text(profile.optString("display_name").firstOrNull()?.uppercase() ?: "R", color = Forest, fontSize = 26.sp, fontWeight = FontWeight.Bold) } }
-        Text(profile.optString("display_name", "Your profile"), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("@${profile.optString("username", "set-a-username")}", color = Muted)
-        Text(profile.optString("bio"), color = Muted)
+        Text("Edit your profile", fontWeight = FontWeight.Bold)
+        OutlinedTextField(displayName, { displayName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true)
+        OutlinedTextField(username, { username = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Username (3–24 letters, numbers or _)") }, singleLine = true)
+        OutlinedTextField(bio, { bio = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Bio") }, minLines = 2)
+        Button(onClick = { onProfileEdit(username.trim(), bio.trim(), displayName.trim()) }, enabled = displayName.isNotBlank() && username.matches(Regex("^[A-Za-z0-9_]{3,24}$")), modifier = Modifier.fillMaxWidth()) { Text("Save profile") }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { StatCard("Visited", visited.toString(), Modifier.weight(1f)); StatCard("Saved", saved.toString(), Modifier.weight(1f)) }
         Text("Profile privacy", fontWeight = FontWeight.Bold)
         listOf("private", "friends", "public").forEach { value ->
