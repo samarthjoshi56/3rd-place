@@ -357,6 +357,12 @@ private fun RoamlyApp() {
     }
 }
 
+private fun scheduleImmediateSync(context: Context) {
+    val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+    val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(constraints).build()
+    WorkManager.getInstance(context).enqueueUniqueWork("roamly-sync-now", ExistingWorkPolicy.KEEP, request)
+}
+
 private suspend fun currentLocation(context: Context): Location? {
     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
