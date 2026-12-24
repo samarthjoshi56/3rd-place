@@ -2,28 +2,35 @@
 
 Android place discovery and private place journal.
 
-## Stack
-- Kotlin and Jetpack Compose
-- Supabase Auth, PostgREST, PostgreSQL, PostGIS, Storage and Realtime schema
-- MapLibre Native and OpenStreetMap-compatible tile sources
-- SQLite offline cache and durable outbox; WorkManager sync worker
-- Android location permissions; FCM delivery requires a Firebase project
+## Supabase project
+- Project: `roamly`
+- Reference: `dgrvddjhtvsihvwaixfx`
+- Region: Mumbai (`ap-south-1`)
+- API URL: `https://dgrvddjhtvsihvwaixfx.supabase.co`
+- Database: PostgreSQL 17
+- Client authentication: Supabase Auth
+- API access: publishable key only. Never use a service-role key in the Android app.
 
-## Supabase setup
-The connected organization has reached its Free plan limit of two active projects. The Roamly project could not be provisioned. Existing projects were not changed.
+The Android Gradle configuration now contains the project's URL and publishable key as client configuration. You can override them with `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` Gradle properties or environment variables.
 
-1. Create a dedicated Supabase project named `roamly` in Mumbai (`ap-south-1`) or upgrade the organization.
-2. Apply `supabase/migrations/202612240001_roamly_initial_schema.sql`.
-3. Add the project URL and publishable key to `~/.gradle/gradle.properties`:
-   ```properties
-   SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-   SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-   ```
-4. Never put a service-role key in the Android app or repository.
-5. Enable Realtime for `friendships`, `activity_events`, and `reviews` in the Supabase dashboard.
+## Database
+Applied migrations:
+- `202612240001_roamly_initial_schema.sql`
+- `202612240002_roamly_security_and_indexes.sql`
+
+The live database has 12 public application tables. RLS is enabled on all 12. The photo bucket is private. Realtime publication includes `friendships`, `activity_events`, and `reviews`.
+
+Security advisor check returned no security findings after revoking direct API execution of the auth trigger function. Performance advisor still reports RLS init-plan optimization warnings; these are performance items, not security findings.
 
 ## Build
-Run `gradle --no-daemon assembleDebug` in Android Studio or a configured Android build environment. GitHub Actions builds a debug APK on each push to `main`.
+GitHub Actions workflow: `.github/workflows/android.yml`
+- Runs `testDebugUnitTest` and `assembleDebug` on pushes to `main`.
+- Uploads `app-debug.apk` as a workflow artifact when the build succeeds.
+
+## Paused projects
+The previous `vehicle-rental-platform` and `widgetlink-bubu-dudu` Supabase projects are paused. Roamly uses its own new project.
 
 ## Implementation status
-The repository contains the initial database schema, RLS policies, private photo bucket, Supabase Auth/REST client, local SQLite cache/outbox and WorkManager sync worker. The Compose screens are still a prototype. Map rendering/search, complete social workflows, photo upload UI, realtime subscriptions, FCM delivery, and end-to-end tests still need implementation and live service credentials. These are not production-ready.
+The live backend schema, privacy policies, private photo bucket and Realtime publication are provisioned. Android code includes a Supabase Auth/REST client and a local SQLite cache/outbox with a WorkManager sync worker.
+
+The current Compose screens remain a prototype. Map rendering/search, GPS display, complete authentication UI, friend workflows, activity feed, realtime client subscriptions, photo upload UI, FCM delivery and end-to-end tests are not yet complete. The Android APK build has not yet been verified after the latest changes.
