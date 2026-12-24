@@ -1,4 +1,5 @@
 name: Android APK
+# Build and unit-test the current Roamly Android application.
 on:
   push:
     branches: [main]
