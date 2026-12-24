@@ -1,5 +1,7 @@
 package com.roamly.app.data
 
+import com.roamly.app.BuildConfig
+
 import android.content.Context
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
