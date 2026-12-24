@@ -3,6 +3,8 @@ package com.roamly.app.data
 import com.roamly.app.BuildConfig
 
 import android.content.Context
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -19,7 +21,13 @@ data class PlaceDto(
 )
 
 class RoamlyApi(context:Context) {
-    private val prefs=context.getSharedPreferences("roamly_session",Context.MODE_PRIVATE)
+    private val prefs = EncryptedSharedPreferences.create(
+        context,
+        "roamly_session",
+        MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
     private val client=OkHttpClient.Builder().connectTimeout(20,TimeUnit.SECONDS).readTimeout(30,TimeUnit.SECONDS).build()
     private val jsonType="application/json; charset=utf-8".toMediaType()
     private val base=BuildConfig.SUPABASE_URL.trimEnd('/')
