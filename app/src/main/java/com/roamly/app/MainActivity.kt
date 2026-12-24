@@ -41,7 +41,9 @@ import androidx.work.WorkManager
 import com.roamly.app.data.OfflineStore
 import com.roamly.app.data.PlaceDto
 import com.roamly.app.data.RoamlyApi
-import com.roamly.app.sync.SyncWorker\nimport com.roamly.app.sync.RealtimeClient\nimport com.roamly.app.notifications.RoamlyNotifications
+import com.roamly.app.sync.SyncWorker
+import com.roamly.app.sync.RealtimeClient
+import com.roamly.app.notifications.RoamlyNotifications
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
