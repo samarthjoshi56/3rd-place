@@ -35,6 +35,10 @@ class RealtimeClient(private val api: RoamlyApi, private val onChange: (String) 
                     webSocket.send(JSONObject().put("topic", "realtime:public:$table").put("event", "phx_join").put("payload", payload).put("ref", next).toString())
                     joined.add(table)
                 }
+                scheduler.scheduleAtFixedRate({
+                    val heartbeatRef = (++ref).toString()
+                    webSocket.send(JSONObject().put("topic", "phoenix").put("event", "heartbeat").put("payload", JSONObject()).put("ref", heartbeatRef).toString())
+                }, 25, 25, TimeUnit.SECONDS)
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
