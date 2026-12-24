@@ -42,7 +42,15 @@ class RoamlyApi(context:Context) {
         return Session(a,r,id,prefs.getString("email","")?:"")
     }
     private fun save(s:Session) { session=s; prefs.edit().putString("access",s.accessToken).putString("refresh",s.refreshToken).putString("uid",s.userId).putString("email",s.email).apply() }
-    fun signOut(){session=null;prefs.edit().clear().apply()}
+    fun signOut(){
+        val current=session
+        if(current!=null) runCatching {
+            val req=Request.Builder().url("$"+"base/auth/v1/logout").header("apikey",key).header("Authorization","Bearer "+current.accessToken).post("{}".toRequestBody(jsonType)).build()
+            client.newCall(req).execute().close()
+        }
+        session=null
+        prefs.edit().clear().apply()
+    }
     private fun request(path:String,method:String="GET",body:JSONObject?=null,auth:Boolean=true,prefer:String?=null,retry:Boolean=true):JSONObject {
         val b=Request.Builder().url("$base$path").header("apikey",key).header("Accept","application/json")
         if(auth) b.header("Authorization","Bearer ${session?.accessToken ?: key}") else b.header("Authorization","Bearer $key")
