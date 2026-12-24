@@ -2,6 +2,7 @@ package com.roamly.app
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
@@ -14,6 +15,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +47,7 @@ import com.roamly.app.data.RoamlyApi
 import com.roamly.app.sync.SyncWorker
 import com.roamly.app.sync.RealtimeClient
 import com.roamly.app.notifications.RoamlyNotifications
+import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,6 +98,9 @@ private fun RoamlyApp() {
     var feed by remember { mutableStateOf(JSONArray()) }
     var friends by remember { mutableStateOf(JSONArray()) }
     var collections by remember { mutableStateOf(JSONArray()) }
+    var detailReviews by remember { mutableStateOf(JSONArray()) }
+    var detailMedia by remember { mutableStateOf(JSONArray()) }
+    var detailPhotoUrls by remember { mutableStateOf(emptyList<String>()) }
     var profile by remember { mutableStateOf(JSONObject()) }
     var showAdd by remember { mutableStateOf(false) }
     var showCollection by remember { mutableStateOf(false) }
@@ -162,6 +169,28 @@ private fun RoamlyApp() {
     }
 
     LaunchedEffect(session?.userId) { if (session != null) reload() }
+    LaunchedEffect(selected?.id) {
+        val id = selected?.id
+        if (id.isNullOrBlank() || id.startsWith("photon:")) {
+            detailReviews = JSONArray()
+            detailMedia = JSONArray()
+            detailPhotoUrls = emptyList()
+        } else {
+            runCatching {
+                val loaded = withContext(Dispatchers.IO) {
+                    Triple(api.reviews(id), api.media(id), api.photos(id))
+                }
+                detailReviews = loaded.first
+                detailMedia = loaded.second
+                detailPhotoUrls = withContext(Dispatchers.IO) {
+                    (0 until loaded.third.length()).mapNotNull { i ->
+                        val path = loaded.third.optJSONObject(i)?.optString("storage_path")
+                        if (path.isNullOrBlank()) null else runCatching { api.signedUrl(path) }.getOrNull()
+                    }
+                }
+            }
+        }
+    }
     DisposableEffect(session?.userId) {
         val realtime = if (session != null) RealtimeClient(api) { table ->
             scope.launch {
@@ -288,7 +317,7 @@ private fun RoamlyApp() {
         if (showPeople) PeopleDialog(personQuery, { personQuery = it; if (it.length >= 2) task { people = withContext(Dispatchers.IO) { api.searchPeople(it) } } }, people, onDismiss = { showPeople = false }, onAdd = { id -> task { withContext(Dispatchers.IO) { api.sendFriend(id) }; notice = "Friend request sent."; showPeople = false } })
         selected?.let { place ->
             PlaceDetailsDialog(
-                place, visibility, { visibility = it }, collections, onDismiss = { selected = null },
+                place, visibility, { visibility = it }, collections, detailReviews, detailMedia, detailPhotoUrls, onDismiss = { selected = null },
                 onAddToCollection = { collectionId -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.addToCollection(collectionId, id) } catch (_: Exception) { offline.enqueue("collection_places", JSONObject().put("collection_id", collectionId).put("place_id", id)); notice = "Saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Added to collection."; selected = null } },
                 onReview = { rating, body -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.review(id, rating, body, visibility) } catch (_: Exception) { offline.enqueue("reviews", JSONObject().put("user_id", api.session!!.userId).put("place_id", id).put("rating", rating).put("body", body).put("visibility", visibility)); notice = "Review saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Review saved."; selected = null } },
                 onMedia = { provider, url -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { api.addMedia(id, provider, url) }; notice = "Link saved."; selected = null } },
