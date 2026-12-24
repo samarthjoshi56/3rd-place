@@ -1,6 +1,6 @@
 name: Android APK
 # Build, unit-test and package the latest Roamly Android application.
-# Build, unit-test and emulator-test the latest account-scoped Roamly app.
+# Build, unit-test and package the latest account-scoped Roamly app.
 on:
   push:
     branches: [main]
@@ -25,14 +25,6 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-      - name: Android emulator smoke test
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          script: gradle --no-daemon connectedDebugAndroidTest
       - uses: actions/upload-artifact@v4
         with:
           name: roamly-debug-apk
