@@ -1,5 +1,6 @@
 name: Android APK
-# Build and unit-test the current Roamly Android application.
+# Build, unit-test and package the latest Roamly Android application.
+# Updated for the secure-session and offline-sync release.
 on:
   push:
     branches: [main]
