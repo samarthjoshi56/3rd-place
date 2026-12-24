@@ -288,13 +288,13 @@ private fun RoamlyApp() {
                 place, visibility, { visibility = it }, collections, onDismiss = { selected = null },
                 onAddToCollection = { collectionId -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.addToCollection(collectionId, id) } catch (_: Exception) { offline.enqueue("collection_places", JSONObject().put("collection_id", collectionId).put("place_id", id)); notice = "Saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Added to collection."; selected = null } },
                 onReview = { rating, body -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.review(id, rating, body, visibility) } catch (_: Exception) { offline.enqueue("reviews", JSONObject().put("user_id", api.session!!.userId).put("place_id", id).put("rating", rating).put("body", body).put("visibility", visibility)); notice = "Review saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Review saved."; selected = null } },
-                onMedia = { provider, url -> task { val id = ensureCloudPlace(api, place); withContext(Dispatchers.IO) { api.addMedia(id, provider, url) }; notice = "Link saved."; selected = null } },
+                onMedia = { provider, url -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { api.addMedia(id, provider, url) }; notice = "Link saved."; selected = null } },
                 onPhoto = { uri ->
                     task {
                         withContext(Dispatchers.IO) {
                             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Could not read photo.")
                             val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                            val id = ensureCloudPlace(api, place)
+                            val id = ensureCloudPlace(api, offline, place)
                             api.addPhoto(id, bytes, mime)
                         }
                         notice = "Photo uploaded."
