@@ -1,36 +1,53 @@
 # Roamly
 
-Android place discovery and private place journal.
+Android app for place discovery, a private place journal, and sharing activity with friends.
 
-## Supabase project
-- Project: `roamly`
-- Reference: `dgrvddjhtvsihvwaixfx`
+## Backend
+- Supabase project: `roamly`
+- Project reference: `dgrvddjhtvsihvwaixfx`
 - Region: Mumbai (`ap-south-1`)
 - API URL: `https://dgrvddjhtvsihvwaixfx.supabase.co`
-- Database: PostgreSQL 17
-- Client authentication: Supabase Auth
-- API access: publishable key only. Never use a service-role key in the Android app.
+- PostgreSQL 17 with PostGIS
+- Supabase Auth, PostgREST, Storage and Realtime
+- Android uses the publishable key only. Never put a service-role key in the app.
 
-The Android Gradle configuration now contains the project's URL and publishable key as client configuration. You can override them with `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` Gradle properties or environment variables.
-
-## Database
-Applied migrations:
+## Applied database migrations
 - `202612240001_roamly_initial_schema.sql`
 - `202612240002_roamly_security_and_indexes.sql`
+- `202612240003_roamly_place_coordinates.sql`
 
-The live database has 12 public application tables. RLS is enabled on all 12. The photo bucket is private. Realtime publication includes `friendships`, `activity_events`, and `reviews`.
+The live database has 12 application tables. RLS is enabled on all 12. The photo bucket is private. Realtime publication includes friendships, activity events and reviews. Security advisor returned no findings after the auth-trigger permissions were restricted.
 
-Security advisor check returned no security findings after revoking direct API execution of the auth trigger function. Performance advisor still reports RLS init-plan optimization warnings; these are performance items, not security findings.
+Run `supabase/tests/security_checks.sql` to verify RLS coverage and the private photo bucket.
 
-## Build
+## Android features
+- Email registration, sign-in, password reset and sign-out.
+- Encrypted local session storage with Android Keystore.
+- MapLibre map using OpenStreetMap tiles, Photon place search and GPS location.
+- Create places, save places, record visits and write ratings/reviews.
+- Friend search, requests, accepted friends and activity feed.
+- Supabase Realtime subscriptions for social activity.
+- Private/friends/public visibility for profiles and content.
+- Photo upload to private Supabase Storage with signed photo URLs.
+- Instagram and YouTube link validation and sharing.
+- Personal collections and add-place-to-collection flow.
+- User-scoped SQLite cache and durable offline write queue.
+- WorkManager background sync with network constraints.
+- Android local notifications for incoming Realtime activity while the app process is active.
+
+## Notifications limitation
+Remote push delivery through Firebase Cloud Messaging is not configured. It needs a Firebase project, matching Android app registration and server credentials. The current app uses Supabase Realtime and Android local notifications while the app is running.
+
+## Offline behaviour
+Place, save, visit, review, collection and supported link writes are queued locally when the network is unavailable. WorkManager retries them when a network is available. Photo uploads require a network connection.
+
+## Build and tests
 GitHub Actions workflow: `.github/workflows/android.yml`
-- Runs `testDebugUnitTest` and `assembleDebug` on pushes to `main`.
-- Uploads `app-debug.apk` as a workflow artifact when the build succeeds.
+- Runs `testDebugUnitTest`.
+- Builds `app-debug.apk`.
+- Uploads the APK as `roamly-debug-apk` when the build succeeds.
 
-## Paused projects
-The previous `vehicle-rental-platform` and `widgetlink-bubu-dudu` Supabase projects are paused. Roamly uses its own new project.
+Unit tests cover allowed and rejected Instagram/YouTube URLs. An Android launch smoke test is in `app/src/androidTest`; it is not part of the current CI job.
 
-## Implementation status
-The live backend schema, privacy policies, private photo bucket and Realtime publication are provisioned. Android code includes a Supabase Auth/REST client and a local SQLite cache/outbox with a WorkManager sync worker.
-
-The current Compose screens remain a prototype. Map rendering/search, GPS display, complete authentication UI, friend workflows, activity feed, realtime client subscriptions, photo upload UI, FCM delivery and end-to-end tests are not yet complete. The Android APK build has not yet been verified after the latest changes.
+## Previous projects
+`vehicle-rental-platform` and `widgetlink-bubu-dudu` are paused. Roamly uses its own Supabase project.
