@@ -481,14 +481,18 @@ private fun FriendsScreen(friendships: JSONArray, feed: JSONArray, onFind: () ->
             CardRow("Friend request", f.optString("requester_id").take(8), trailing = { Row { TextButton(onClick = { onAccept(f.optString("id")) }) { Text("Accept") }; TextButton(onClick = { onDecline(f.optString("id")) }) { Text("Decline") } } })
         }
         Text("Your circle · ${accepted.size}", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(vertical = 10.dp))
-        accepted.forEach { f -> Text("Friend · ${if (f.optString("requester_id") == userId) f.optString("addressee_id").take(8) else f.optString("requester_id").take(8)}", modifier = Modifier.padding(8.dp), color = Ink) }
+        accepted.forEach { f ->
+            val otherId = if (f.optString("requester_id") == userId) f.optString("addressee_id") else f.optString("requester_id")
+            val friendName = f.optJSONObject("profiles")?.optString("display_name")?.takeIf { it.isNotBlank() } ?: otherId.take(8)
+            Text("Friend · " + friendName, modifier = Modifier.padding(8.dp), color = Ink)
+        }
         Text("Friend activity", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(vertical = 10.dp))
         if (feed.length() == 0) Text("Activity from your circle will appear here.", color = Muted)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items((0 until feed.length()).mapNotNull { feed.optJSONObject(it) }) { event ->
                 val place = event.optJSONObject("places")?.optString("name") ?: "a place"
                 val action = when (event.optString("event_type")) { "visited" -> "visited"; "reviewed" -> "reviewed"; "saved" -> "saved"; "created_place" -> "added"; else -> "updated" }
-                CardRow("Someone $action $place", event.optString("created_at").take(10))
+                CardRow((event.optJSONObject("profiles")?.optString("display_name")?.takeIf { it.isNotBlank() } ?: "A friend") + " " + action + " " + place, event.optString("created_at").take(10))
             }
         }
     }
