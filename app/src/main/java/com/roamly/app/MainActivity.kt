@@ -283,7 +283,7 @@ private fun RoamlyApp() {
                                 val id = ensureCloudPlace(api, offline, p)
                                 withContext(Dispatchers.IO) {
                                     try { api.savePlace(id) }
-                                    catch (_: Exception) { offline.enqueue("saved_places", JSONObject().put("user_id", api.session!!.userId).put("place_id", id)); notice = "Saved offline. It will sync when you reconnect." }
+                                    catch (_: Exception) { offline.enqueue("saved_places", JSONObject().put("user_id", api.session!!.userId).put("place_id", id)); offline.cachePlace(id, placeJson(p.copy(id = id, saved = true))); notice = "Saved offline. It will sync when you reconnect." }
                                 }
                                 if (notice.isBlank()) notice = "Saved to your places."
                             } },
@@ -294,6 +294,7 @@ private fun RoamlyApp() {
                                     catch (_: Exception) {
                                         offline.enqueue("visits", JSONObject().put("user_id", api.session!!.userId).put("place_id", id).put("note", p.description).put("visibility", visibility))
                                         offline.enqueue("activity_events", JSONObject().put("actor_id", api.session!!.userId).put("event_type", "visited").put("place_id", id).put("visibility", visibility))
+                                        offline.cachePlace(id, placeJson(p.copy(id = id, visited = true)))
                                         notice = "Visit saved offline. It will sync when you reconnect."
                                     }
                                 }
@@ -389,6 +390,7 @@ private fun ensureCloudPlace(api: RoamlyApi, offline: OfflineStore, p: PlaceDto)
         val id = java.util.UUID.randomUUID().toString()
         val userId = api.session?.userId ?: throw IllegalStateException("Sign in required")
         offline.enqueue("places", JSONObject().put("id", id).put("created_by", userId).put("name", p.name).put("address", p.address).put("category", p.category).put("description", p.description).put("visibility", "private"))
+        offline.cachePlace(id, placeJson(p.copy(id = id)))
         id
     }
 }
