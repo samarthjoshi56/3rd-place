@@ -123,6 +123,7 @@ private fun RoamlyApp() {
     var category by remember { mutableStateOf("Cafe") }
     var description by remember { mutableStateOf("") }
     var visibility by remember { mutableStateOf("private") }
+    var contentVisibility by remember { mutableStateOf("private") }
     var personQuery by remember { mutableStateOf("") }
     var people by remember { mutableStateOf(JSONArray()) }
     var collectionName by remember { mutableStateOf("") }
@@ -296,10 +297,10 @@ private fun RoamlyApp() {
                             onVisit = { p -> task {
                                 val id = ensureCloudPlace(api, offline, p)
                                 withContext(Dispatchers.IO) {
-                                    try { api.visitPlace(id, p.description, visibility) }
+                                    try { api.visitPlace(id, p.description, contentVisibility) }
                                     catch (_: Exception) {
-                                        offline.enqueue("visits", JSONObject().put("user_id", api.session!!.userId).put("place_id", id).put("note", p.description).put("visibility", visibility))
-                                        offline.enqueue("activity_events", JSONObject().put("actor_id", api.session!!.userId).put("event_type", "visited").put("place_id", id).put("visibility", visibility))
+                                        offline.enqueue("visits", JSONObject().put("user_id", api.session!!.userId).put("place_id", id).put("note", p.description).put("visibility", contentVisibility))
+                                        offline.enqueue("activity_events", JSONObject().put("actor_id", api.session!!.userId).put("event_type", "visited").put("place_id", id).put("visibility", contentVisibility))
                                         offline.cachePlace(api.session!!.userId, id, placeJson(p.copy(id = id, visited = true)))
                                         notice = "Visit saved offline. It will sync when you reconnect."
                                     }
@@ -319,14 +320,14 @@ private fun RoamlyApp() {
             }
         }
 
-        if (showAdd) AddPlaceDialog(name, { name = it }, address, { address = it }, category, { category = it }, description, { description = it }, visibility, { visibility = it }, onDismiss = { showAdd = false }, onAdd = {
+        if (showAdd) AddPlaceDialog(name, { name = it }, address, { address = it }, category, { category = it }, description, { description = it }, contentVisibility, { contentVisibility = it }, onDismiss = { showAdd = false }, onAdd = {
             val dto = PlaceDto("", name.trim(), address.trim(), category.trim(), description.trim(), null, null)
             task {
                 withContext(Dispatchers.IO) {
-                    try { api.createPlace(dto, visibility) }
+                    try { api.createPlace(dto, contentVisibility) }
                     catch (e: Exception) {
                         val localId = java.util.UUID.randomUUID().toString()
-                        offline.enqueue("places", JSONObject().put("id", localId).put("created_by", api.session!!.userId).put("name", dto.name).put("address", dto.address).put("category", dto.category).put("description", dto.description).put("visibility", visibility))
+                        offline.enqueue("places", JSONObject().put("id", localId).put("created_by", api.session!!.userId).put("name", dto.name).put("address", dto.address).put("category", dto.category).put("description", dto.description).put("visibility", contentVisibility))
                         offline.cachePlace(api.session!!.userId, localId, placeJson(dto.copy(id = localId)))
                         notice = "Saved offline. It will sync when you reconnect."
                     }
@@ -334,15 +335,15 @@ private fun RoamlyApp() {
                 name = ""; address = ""; description = ""; showAdd = false
             }
         })
-        if (showCollection) CollectionDialog(collectionName, { collectionName = it }, collectionDescription, { collectionDescription = it }, visibility, { visibility = it }, { showCollection = false }, {
-            task { withContext(Dispatchers.IO) { try { api.createCollection(collectionName.trim(), collectionDescription.trim(), visibility) } catch (_: Exception) { offline.enqueue("collections", JSONObject().put("owner_id", api.session!!.userId).put("name", collectionName.trim()).put("description", collectionDescription.trim()).put("visibility", visibility)); notice = "Collection saved offline. It will sync when you reconnect." } }; collectionName = ""; collectionDescription = ""; showCollection = false }
+        if (showCollection) CollectionDialog(collectionName, { collectionName = it }, collectionDescription, { collectionDescription = it }, contentVisibility, { contentVisibility = it }, { showCollection = false }, {
+            task { withContext(Dispatchers.IO) { try { api.createCollection(collectionName.trim(), collectionDescription.trim(), contentVisibility) } catch (_: Exception) { offline.enqueue("collections", JSONObject().put("owner_id", api.session!!.userId).put("name", collectionName.trim()).put("description", collectionDescription.trim()).put("visibility", contentVisibility)); notice = "Collection saved offline. It will sync when you reconnect." } }; collectionName = ""; collectionDescription = ""; showCollection = false }
         })
         if (showPeople) PeopleDialog(personQuery, { personQuery = it; if (it.length >= 2) task { people = withContext(Dispatchers.IO) { api.searchPeople(it) } } }, people, onDismiss = { showPeople = false }, onAdd = { id -> task { withContext(Dispatchers.IO) { api.sendFriend(id) }; notice = "Friend request sent."; showPeople = false } })
         selected?.let { place ->
             PlaceDetailsDialog(
-                place, visibility, { visibility = it }, collections, detailReviews, detailMedia, detailPhotoUrls, onDismiss = { selected = null },
+                place, contentVisibility, { contentVisibility = it }, collections, detailReviews, detailMedia, detailPhotoUrls, onDismiss = { selected = null },
                 onAddToCollection = { collectionId -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.addToCollection(collectionId, id) } catch (_: Exception) { offline.enqueue("collection_places", JSONObject().put("collection_id", collectionId).put("place_id", id), api.session!!.userId); notice = "Saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Added to collection."; selected = null } },
-                onReview = { rating, body -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.review(id, rating, body, visibility) } catch (_: Exception) { offline.enqueue("reviews", JSONObject().put("user_id", api.session!!.userId).put("place_id", id).put("rating", rating).put("body", body).put("visibility", visibility)); notice = "Review saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Review saved."; selected = null } },
+                onReview = { rating, body -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.review(id, rating, body, contentVisibility) } catch (_: Exception) { offline.enqueue("reviews", JSONObject().put("user_id", api.session!!.userId).put("place_id", id).put("rating", rating).put("body", body).put("visibility", contentVisibility)); notice = "Review saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Review saved."; selected = null } },
                 onMedia = { provider, url -> if (!MediaLinkValidator.isAllowed(provider, url)) error = "Enter a valid HTTPS Instagram or YouTube link." else task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.addMedia(id, provider, url) } catch (_: Exception) { offline.enqueue("media_links", JSONObject().put("owner_id", api.session!!.userId).put("place_id", id).put("provider", provider).put("url", url)); notice = "Link saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Link saved."; selected = null } },
                 onPhoto = { uri ->
                     task {
