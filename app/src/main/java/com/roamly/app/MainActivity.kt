@@ -443,8 +443,13 @@ private fun ExploreScreen(query: String, onQuery: (String) -> Unit, places: List
         LaunchedEffect(mapObject, places, results) {
             mapObject?.let { map ->
                 map.clear()
-                (results.ifEmpty { places }).filter { it.latitude != null && it.longitude != null }.forEach { p ->
+                val mapped = (results.ifEmpty { places }).filter { it.latitude != null && it.longitude != null }
+                mapped.forEach { p ->
                     map.addMarker(MarkerOptions().position(LatLng(p.latitude!!, p.longitude!!)).title(p.name).snippet(p.address))
+                }
+                if (results.isNotEmpty() && mapped.isNotEmpty()) {
+                    val first = mapped.first()
+                    map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(first.latitude!!, first.longitude!!), 14.0))
                 }
             }
         }
