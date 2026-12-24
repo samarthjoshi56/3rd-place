@@ -162,6 +162,7 @@ private fun RoamlyApp() {
         scope.launch {
             busy = true
             error = ""
+            notice = ""
             try { action(); reload() }
             catch (e: Exception) { error = e.message ?: "Something went wrong." }
             finally { busy = false }
