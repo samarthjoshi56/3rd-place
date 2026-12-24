@@ -122,7 +122,8 @@ class RoamlyApi(context:Context) {
         val events=get("/rest/v1/activity_events?select=*&order=created_at.desc&limit=50").optJSONArray("data")?:JSONArray()
         val ids=(0 until events.length()).mapNotNull { events.optJSONObject(it)?.optString("actor_id") }.distinct()
         if(ids.isEmpty())return events
-        val profiles=get("/rest/v1/profiles?select=id,display_name,username&id=in.()})").optJSONArray("data")?:JSONArray()
+        val profilePath = "/rest/v1/profiles?select=id,display_name,username&id=in.(" + ids.joinToString(",") + ")"
+        val profiles=get(profilePath).optJSONArray("data")?:JSONArray()
         val byId=(0 until profiles.length()).mapNotNull{profiles.optJSONObject(it)}.associateBy{it.optString("id")}
         for(i in 0 until events.length()) {
             val event=events.optJSONObject(i)?:continue
