@@ -1,6 +1,6 @@
 name: Android APK
 # Build, unit-test and package the latest Roamly Android application.
-# Updated for account-scoped offline storage and session revocation.
+# Updated for account-scoped offline storage, ratings and clean worker wiring.
 on:
   push:
     branches: [main]
