@@ -529,15 +529,39 @@ private fun ProfileScreen(profile: JSONObject, visited: Int, saved: Int, visibil
 }
 
 @Composable
-private fun PlaceDetailsDialog(place: PlaceDto, visibility: String, onVisibility: (String) -> Unit, collections: JSONArray, onDismiss: () -> Unit, onAddToCollection: (String) -> Unit, onReview: (Int, String) -> Unit, onMedia: (String, String) -> Unit, onPhoto: (Uri) -> Unit) {
+private fun PlaceDetailsDialog(place: PlaceDto, visibility: String, onVisibility: (String) -> Unit, collections: JSONArray, reviews: JSONArray, media: JSONArray, photos: List<String>, onDismiss: () -> Unit, onAddToCollection: (String) -> Unit, onReview: (Int, String) -> Unit, onMedia: (String, String) -> Unit, onPhoto: (Uri) -> Unit) {
     var rating by remember { mutableIntStateOf(5) }
     var review by remember { mutableStateOf("") }
     var provider by remember { mutableStateOf("instagram") }
     var url by remember { mutableStateOf("") }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) onPhoto(uri) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(place.name) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.heightIn(max = 540.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(place.address, color = Muted)
+            if (photos.isNotEmpty()) {
+                Text("Photos", fontWeight = FontWeight.Bold)
+                photos.forEach { imageUrl ->
+                    AsyncImage(model = imageUrl, contentDescription = "Place photo", modifier = Modifier.fillMaxWidth().height(150.dp))
+                }
+            }
+            if (reviews.length() > 0) {
+                Text("Reviews", fontWeight = FontWeight.Bold)
+                (0 until reviews.length()).forEach { i ->
+                    val item = reviews.optJSONObject(i) ?: return@forEach
+                    Text("★ " + item.optInt("rating") + "  " + item.optString("body"), fontSize = 13.sp)
+                }
+            }
+            if (media.length() > 0) {
+                Text("Shared links", fontWeight = FontWeight.Bold)
+                val context = LocalContext.current
+                (0 until media.length()).forEach { i ->
+                    val item = media.optJSONObject(i) ?: return@forEach
+                    val link = item.optString("url")
+                    Text(item.optString("provider") + " · Open link", color = Forest, modifier = Modifier.clickable {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+                    })
+                }
+            }
             if (collections.length() > 0) {
                 Text("Add to a collection", fontWeight = FontWeight.Bold)
                 (0 until collections.length()).forEach { i ->
