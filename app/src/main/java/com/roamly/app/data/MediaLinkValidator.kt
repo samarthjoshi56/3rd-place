@@ -11,8 +11,10 @@ object MediaLinkValidator {
             val path = uri.path.orEmpty()
             when (provider.lowercase()) {
                 "instagram" -> host == "instagram.com" && Regex("^/(p|reel|tv)/[A-Za-z0-9_-]+/?$|^/[A-Za-z0-9_.]+/?$").matches(path)
-                "youtube" -> (host == "youtube.com" && Regex("^/(watch|shorts)(/.*)?$").matches(path)) ||
-                    (host == "youtu.be" && path.matches(Regex("^/[A-Za-z0-9_-]+/?$")))
+                "youtube" -> (host == "youtube.com" && (
+                    (path == "/watch" && Regex("(^|&)v=[A-Za-z0-9_-]+(&|$)").containsMatchIn(uri.rawQuery.orEmpty())) ||
+                    Regex("^/shorts/[A-Za-z0-9_-]+/?$").matches(path)
+                )) || (host == "youtu.be" && path.matches(Regex("^/[A-Za-z0-9_-]+/?$")))
                 else -> false
             }
         } catch (_: Exception) { false }
