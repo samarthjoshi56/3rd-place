@@ -234,14 +234,24 @@ private fun RoamlyApp() {
                                 task { results = withContext(Dispatchers.IO) { api.parsePlaces(api.photon(q)) } }
                             },
                             onSave = { p -> task {
-                                val id = ensureCloudPlace(api, p)
-                                withContext(Dispatchers.IO) { api.savePlace(id) }
-                                notice = "Saved to your places."
+                                val id = ensureCloudPlace(api, offline, p)
+                                withContext(Dispatchers.IO) {
+                                    try { api.savePlace(id) }
+                                    catch (_: Exception) { offline.enqueue("saved_places", JSONObject().put("user_id", api.session!!.userId).put("place_id", id)); notice = "Saved offline. It will sync when you reconnect." }
+                                }
+                                if (notice.isBlank()) notice = "Saved to your places."
                             } },
                             onVisit = { p -> task {
-                                val id = ensureCloudPlace(api, p)
-                                withContext(Dispatchers.IO) { api.visitPlace(id, p.description, visibility) }
-                                notice = "Added to your journal."
+                                val id = ensureCloudPlace(api, offline, p)
+                                withContext(Dispatchers.IO) {
+                                    try { api.visitPlace(id, p.description, visibility) }
+                                    catch (_: Exception) {
+                                        offline.enqueue("visits", JSONObject().put("user_id", api.session!!.userId).put("place_id", id).put("note", p.description).put("visibility", visibility))
+                                        offline.enqueue("activity_events", JSONObject().put("actor_id", api.session!!.userId).put("event_type", "visited").put("place_id", id).put("visibility", visibility))
+                                        notice = "Visit saved offline. It will sync when you reconnect."
+                                    }
+                                }
+                                if (notice.isBlank()) notice = "Added to your journal."
                             } },
                             onDetails = { selected = it },
                             onPeople = { showPeople = true }
@@ -262,7 +272,7 @@ private fun RoamlyApp() {
                 withContext(Dispatchers.IO) {
                     try { api.createPlace(dto, visibility) }
                     catch (e: Exception) {
-                        offline.enqueue("places", JSONObject().put("created_by", api.session!!.userId).put("name", dto.name).put("address", dto.address).put("category", dto.category).put("description", dto.description).put("visibility", visibility))
+                        offline.enqueue("places", JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("created_by", api.session!!.userId).put("name", dto.name).put("address", dto.address).put("category", dto.category).put("description", dto.description).put("visibility", visibility))
                         notice = "Saved offline. It will sync when you reconnect."
                     }
                 }
@@ -276,8 +286,8 @@ private fun RoamlyApp() {
         selected?.let { place ->
             PlaceDetailsDialog(
                 place, visibility, { visibility = it }, collections, onDismiss = { selected = null },
-                onAddToCollection = { collectionId -> task { val id = ensureCloudPlace(api, place); withContext(Dispatchers.IO) { api.addToCollection(collectionId, id) }; notice = "Added to collection."; selected = null } },
-                onReview = { rating, body -> task { val id = ensureCloudPlace(api, place); withContext(Dispatchers.IO) { api.review(id, rating, body, visibility) }; notice = "Review saved."; selected = null } },
+                onAddToCollection = { collectionId -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.addToCollection(collectionId, id) } catch (_: Exception) { offline.enqueue("collection_places", JSONObject().put("collection_id", collectionId).put("place_id", id)); notice = "Saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Added to collection."; selected = null } },
+                onReview = { rating, body -> task { val id = ensureCloudPlace(api, offline, place); withContext(Dispatchers.IO) { try { api.review(id, rating, body, visibility) } catch (_: Exception) { offline.enqueue("reviews", JSONObject().put("user_id", api.session!!.userId).put("place_id", id).put("rating", rating).put("body", body).put("visibility", visibility)); notice = "Review saved offline. It will sync when you reconnect." } }; if (notice.isBlank()) notice = "Review saved."; selected = null } },
                 onMedia = { provider, url -> task { val id = ensureCloudPlace(api, place); withContext(Dispatchers.IO) { api.addMedia(id, provider, url) }; notice = "Link saved."; selected = null } },
                 onPhoto = { uri ->
                     task {
@@ -309,7 +319,15 @@ private fun lastKnownLocation(context: Context): Location? {
 
 private fun placeJson(p: PlaceDto) = JSONObject().put("id", p.id).put("name", p.name).put("address", p.address).put("category", p.category).put("description", p.description).put("latitude", p.latitude).put("longitude", p.longitude).put("saved", p.saved).put("visited", p.visited)
 private fun jsonPlace(o: JSONObject) = PlaceDto(o.getString("id"), o.getString("name"), o.optString("address"), o.optString("category"), o.optString("description"), if (o.isNull("latitude")) null else o.optDouble("latitude"), if (o.isNull("longitude")) null else o.optDouble("longitude"), null, o.optBoolean("saved"), o.optBoolean("visited"))
-private fun ensureCloudPlace(api: RoamlyApi, p: PlaceDto): String = if (p.id.startsWith("photon:") || p.id.isBlank()) api.createPlace(p) else p.id
+private fun ensureCloudPlace(api: RoamlyApi, offline: OfflineStore, p: PlaceDto): String {
+    if (p.id.isNotBlank() && !p.id.startsWith("photon:")) return p.id
+    return try { api.createPlace(p) } catch (_: Exception) {
+        val id = java.util.UUID.randomUUID().toString()
+        val userId = api.session?.userId ?: throw IllegalStateException("Sign in required")
+        offline.enqueue("places", JSONObject().put("id", id).put("created_by", userId).put("name", p.name).put("address", p.address).put("category", p.category).put("description", p.description).put("visibility", "private"))
+        id
+    }
+}
 
 @Composable
 private fun AuthScreen(register: Boolean, onRegister: (Boolean) -> Unit, name: String, onName: (String) -> Unit, email: String, onEmail: (String) -> Unit, password: String, onPassword: (String) -> Unit, busy: Boolean, error: String, notice: String, onSubmit: () -> Unit) {
