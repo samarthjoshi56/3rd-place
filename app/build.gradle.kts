@@ -1,3 +1,15 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val roamlySupabaseUrl = (project.findProperty("SUPABASE_URL") as String?)?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SUPABASE_URL")?.takeIf { it.isNotBlank() }
+    ?: "https://dgrvddjhtvsihvwaixfx.supabase.co"
+val roamlySupabaseKey = (project.findProperty("SUPABASE_PUBLISHABLE_KEY") as String?)?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SUPABASE_PUBLISHABLE_KEY")?.takeIf { it.isNotBlank() }
+    ?: "sb_publishable_4A5P33OF2_KewdfOuhhVJA_rk0uKktS"
 
 android {
     namespace = "com.roamly.app"
@@ -7,25 +19,11 @@ android {
         applicationId = "com.roamly.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         buildConfigField("String", "SUPABASE_URL", "\"$roamlySupabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$roamlySupabaseKey\"")
     }
-
-val roamlySupabaseUrl = (project.findProperty("SUPABASE_URL") as String?)?.takeIf { it.isNotBlank() }
-    ?: System.getenv("SUPABASE_URL")?.takeIf { it.isNotBlank() }
-    ?: "https://dgrvddjhtvsihvwaixfx.supabase.co"
-val roamlySupabaseKey = (project.findProperty("SUPABASE_PUBLISHABLE_KEY") as String?)?.takeIf { it.isNotBlank() }
-    ?: System.getenv("SUPABASE_PUBLISHABLE_KEY")?.takeIf { it.isNotBlank() }
-    ?: "sb_publishable_4A5P33OF2_KewdfOuhhVJA_rk0uKktS"
-
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
-}
-
 
     buildFeatures {
         compose = true
@@ -37,9 +35,7 @@ plugins {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    kotlinOptions { jvmTarget = "17" }
 }
 
 dependencies {
@@ -54,8 +50,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.maplibre.gl:android-sdk:11.8.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
