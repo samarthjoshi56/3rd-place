@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.location.LocationListener
+import android.os.Looper
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -51,6 +53,9 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import org.json.JSONArray
 import org.json.JSONObject
 import org.maplibre.android.MapLibre
@@ -122,7 +127,7 @@ private fun RoamlyApp() {
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) {
             scope.launch {
-                val location = withContext(Dispatchers.IO) { lastKnownLocation(context) }
+                val location = currentLocation(context)
                 if (location != null) mapObject?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 14.0))
                 else notice = "No recent GPS fix. Move outdoors and try again."
             }
@@ -259,7 +264,7 @@ private fun RoamlyApp() {
                             search, { search = it }, places, results, mapObject, onMapReady = { mapObject = it }, onLocate = {
                                 val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                                 val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                                if (fine || coarse) { scope.launch { val loc = withContext(Dispatchers.IO) { lastKnownLocation(context) }; if (loc != null) mapObject?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 14.0)) else notice = "No recent GPS fix available." } }
+                                if (fine || coarse) { scope.launch { val loc = currentLocation(context); if (loc != null) mapObject?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 14.0)) else notice = "No recent GPS fix available." } }
                                 else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                             },
                             onSearch = { q ->
@@ -338,16 +343,32 @@ private fun RoamlyApp() {
     }
 }
 
-private fun lastKnownLocation(context: Context): Location? {
+private suspend fun currentLocation(context: Context): Location? {
     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     if (!fine && !coarse) return null
     val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-    return try {
+    val last = try {
         listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).mapNotNull { provider ->
             runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
         }.maxByOrNull { it.time }
     } catch (_: SecurityException) { null }
+    if (last != null && System.currentTimeMillis() - last.time < 120_000) return last
+    return withTimeoutOrNull(12_000) {
+        suspendCancellableCoroutine { continuation ->
+            val listener = LocationListener { location ->
+                if (continuation.isActive) continuation.resume(location)
+                runCatching { manager.removeUpdates(this) }
+            }
+            try {
+                val provider = if (fine && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
+                manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
+                continuation.invokeOnCancellation { runCatching { manager.removeUpdates(listener) } }
+            } catch (_: Exception) {
+                if (continuation.isActive) continuation.resume(null)
+            }
+        }
+    }
 }
 
 private fun placeJson(p: PlaceDto) = JSONObject().put("id", p.id).put("name", p.name).put("address", p.address).put("category", p.category).put("description", p.description).put("latitude", p.latitude).put("longitude", p.longitude).put("saved", p.saved).put("visited", p.visited)
