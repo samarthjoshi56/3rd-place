@@ -275,7 +275,8 @@ private fun RoamlyApp() {
         if (showPeople) PeopleDialog(personQuery, { personQuery = it; if (it.length >= 2) task { people = withContext(Dispatchers.IO) { api.searchPeople(it) } } }, people, onDismiss = { showPeople = false }, onAdd = { id -> task { withContext(Dispatchers.IO) { api.sendFriend(id) }; notice = "Friend request sent."; showPeople = false } })
         selected?.let { place ->
             PlaceDetailsDialog(
-                place, visibility, { visibility = it }, onDismiss = { selected = null },
+                place, visibility, { visibility = it }, collections, onDismiss = { selected = null },
+                onAddToCollection = { collectionId -> task { val id = ensureCloudPlace(api, place); withContext(Dispatchers.IO) { api.addToCollection(collectionId, id) }; notice = "Added to collection."; selected = null } },
                 onReview = { rating, body -> task { val id = ensureCloudPlace(api, place); withContext(Dispatchers.IO) { api.review(id, rating, body, visibility) }; notice = "Review saved."; selected = null } },
                 onMedia = { provider, url -> task { val id = ensureCloudPlace(api, place); withContext(Dispatchers.IO) { api.addMedia(id, provider, url) }; notice = "Link saved."; selected = null } },
                 onPhoto = { uri ->
@@ -478,7 +479,7 @@ private fun ProfileScreen(profile: JSONObject, visited: Int, saved: Int, visibil
 }
 
 @Composable
-private fun PlaceDetailsDialog(place: PlaceDto, visibility: String, onVisibility: (String) -> Unit, onDismiss: () -> Unit, onReview: (Int, String) -> Unit, onMedia: (String, String) -> Unit, onPhoto: (Uri) -> Unit) {
+private fun PlaceDetailsDialog(place: PlaceDto, visibility: String, onVisibility: (String) -> Unit, collections: JSONArray, onDismiss: () -> Unit, onAddToCollection: (String) -> Unit, onReview: (Int, String) -> Unit, onMedia: (String, String) -> Unit, onPhoto: (Uri) -> Unit) {
     var rating by remember { mutableIntStateOf(5) }
     var review by remember { mutableStateOf("") }
     var provider by remember { mutableStateOf("instagram") }
@@ -487,6 +488,13 @@ private fun PlaceDetailsDialog(place: PlaceDto, visibility: String, onVisibility
     AlertDialog(onDismissRequest = onDismiss, title = { Text(place.name) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(place.address, color = Muted)
+            if (collections.length() > 0) {
+                Text("Add to a collection", fontWeight = FontWeight.Bold)
+                (0 until collections.length()).forEach { i ->
+                    val collection = collections.optJSONObject(i) ?: return@forEach
+                    TextButton(onClick = { onAddToCollection(collection.optString("id")) }) { Icon(Icons.Default.CollectionsBookmark, null); Spacer(Modifier.width(6.dp)); Text(collection.optString("name")) }
+                }
+            }
             Text("Add a review", fontWeight = FontWeight.Bold)
             Row { (1..5).forEach { n -> IconButton(onClick = { rating = n }) { Icon(Icons.Default.Star, "Rating $n", tint = if (n <= rating) Color(0xFFD49A39) else Muted) } } }
             OutlinedTextField(review, { review = it }, label = { Text("What did you think?") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
