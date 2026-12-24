@@ -21,7 +21,7 @@ class RoamlyApi(context:Context) {
     private val client=OkHttpClient.Builder().connectTimeout(20,TimeUnit.SECONDS).readTimeout(30,TimeUnit.SECONDS).build()
     private val jsonType="application/json; charset=utf-8".toMediaType()
     private val base=BuildConfig.SUPABASE_URL.trimEnd('/')
-    private val key=BuildConfig.SUPABASE_PUBLISHABLE_KEY
+    private val key=BuildConfig.SUPABASE_PUBLISHABLE_KEY\n    fun realtimeUrl():String = base.replaceFirst("https://","wss://").replaceFirst("http://","ws://")\n    fun publishableKey():String = key
     var session:Session?=restore(); private set
     private fun restore():Session? {
         val a=prefs.getString("access",null)?:return null
