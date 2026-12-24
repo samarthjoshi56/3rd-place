@@ -1,0 +1,126 @@
+package com.roamly.app.data
+
+import android.content.Context
+import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+data class Session(val accessToken:String,val refreshToken:String,val userId:String,val email:String)
+data class PlaceDto(
+    val id:String, val name:String, val address:String, val category:String,
+    val description:String, val latitude:Double?, val longitude:Double?,
+    val rating:Double?=null, val saved:Boolean=false, val visited:Boolean=false
+)
+
+class RoamlyApi(context:Context) {
+    private val prefs=context.getSharedPreferences("roamly_session",Context.MODE_PRIVATE)
+    private val client=OkHttpClient.Builder().connectTimeout(20,TimeUnit.SECONDS).readTimeout(30,TimeUnit.SECONDS).build()
+    private val jsonType="application/json; charset=utf-8".toMediaType()
+    private val base=BuildConfig.SUPABASE_URL.trimEnd('/')
+    private val key=BuildConfig.SUPABASE_PUBLISHABLE_KEY
+    var session:Session?=restore(); private set
+    private fun restore():Session? {
+        val a=prefs.getString("access",null)?:return null
+        val r=prefs.getString("refresh",null)?:return null
+        val id=prefs.getString("uid",null)?:return null
+        return Session(a,r,id,prefs.getString("email","")?:"")
+    }
+    private fun save(s:Session) { session=s; prefs.edit().putString("access",s.accessToken).putString("refresh",s.refreshToken).putString("uid",s.userId).putString("email",s.email).apply() }
+    fun signOut(){session=null;prefs.edit().clear().apply()}
+    private fun request(path:String,method:String="GET",body:JSONObject?=null,auth:Boolean=true,prefer:String?=null):JSONObject {
+        val b=Request.Builder().url("$base$path").header("apikey",key).header("Accept","application/json")
+        if(auth) b.header("Authorization","Bearer ${session?.accessToken ?: key}") else b.header("Authorization","Bearer $key")
+        if(prefer!=null)b.header("Prefer",prefer)
+        val rb=body?.toString()?.toRequestBody(jsonType)
+        when(method){ "POST"->b.post(rb?: "{}".toRequestBody(jsonType));"PATCH"->b.patch(rb?: "{}".toRequestBody(jsonType));"DELETE"->b.delete(rb);else->b.get() }
+        client.newCall(b.build()).execute().use { response ->
+            val raw=response.body?.string().orEmpty()
+            if(!response.isSuccessful) throw IOException("HTTP ${response.code}: ${raw.take(500)}")
+            return if(raw.isBlank()) JSONObject() else if(raw.startsWith("[")) JSONObject().put("data",JSONArray(raw)) else JSONObject(raw)
+        }
+    }
+    private fun auth(path:String,payload:JSONObject):JSONObject {
+        val req=Request.Builder().url("$base/auth/v1/$path").header("apikey",key).header("Content-Type","application/json").post(payload.toString().toRequestBody(jsonType)).build()
+        client.newCall(req).execute().use { r -> val raw=r.body?.string().orEmpty(); if(!r.isSuccessful)throw IOException(raw);return JSONObject(raw) }
+    }
+    fun signIn(email:String,password:String):Session {
+        val o=auth("token?grant_type=password",JSONObject().put("email",email).put("password",password))
+        val u=o.getJSONObject("user"); val s=Session(o.getString("access_token"),o.getString("refresh_token"),u.getString("id"),email);save(s);return s
+    }
+    fun signUp(email:String,password:String,name:String):Session? {
+        val o=auth("signup",JSONObject().put("email",email).put("password",password).put("data",JSONObject().put("display_name",name)))
+        if(!o.has("access_token"))return null
+        val u=o.getJSONObject("user");val s=Session(o.getString("access_token"),o.getString("refresh_token"),u.getString("id"),email);save(s);return s
+    }
+    fun refreshSession():Boolean {
+        val old=session?:return false
+        return try { val o=auth("token?grant_type=refresh_token",JSONObject().put("refresh_token",old.refreshToken));val u=o.getJSONObject("user");save(Session(o.getString("access_token"),o.getString("refresh_token"),u.getString("id"),old.email));true }catch(_:Exception){signOut();false}
+    }
+    fun get(path:String)=request(path)
+    fun post(table:String,obj:JSONObject)=request("/rest/v1/$table","POST",obj,prefer="return=representation")
+    fun patch(table:String,filter:String,obj:JSONObject)=request("/rest/v1/$table?$filter","PATCH",obj,prefer="return=representation")
+    fun delete(table:String,filter:String)=request("/rest/v1/$table?$filter","DELETE")
+    fun rpc(name:String,obj:JSONObject)=request("/rest/v1/rpc/$name","POST",obj)
+    fun upload(path:String,bytes:ByteArray,mime:String):String {
+        val s=session?:throw IOException("Sign in required")
+        val req=Request.Builder().url("$base/storage/v1/object/roamly-photos/$path").header("apikey",key).header("Authorization","Bearer ${s.accessToken}").header("Content-Type",mime).header("x-upsert","true").post(bytes.toRequestBody(mime.toMediaType())).build()
+        client.newCall(req).execute().use { r->val raw=r.body?.string().orEmpty();if(!r.isSuccessful)throw IOException(raw)}
+        return "$base/storage/v1/object/authenticated/roamly-photos/$path"
+    }
+    fun signedUrl(path:String):String {
+        val s=session?:return ""
+        val payload=JSONObject().put("expiresIn",3600)
+        val req=Request.Builder().url("$base/storage/v1/object/sign/roamly-photos/$path").header("apikey",key).header("Authorization","Bearer ${s.accessToken}").post(payload.toString().toRequestBody(jsonType)).build()
+        client.newCall(req).execute().use { r->val raw=r.body?.string().orEmpty();if(!r.isSuccessful)throw IOException(raw);return base+"/storage/v1"+JSONObject(raw).getString("signedURL") }
+    }
+    fun photon(query:String):JSONArray {
+        val url=HttpUrl.Builder().scheme("https").host("photon.komoot.io").addPathSegment("api").addQueryParameter("q",query).addQueryParameter("limit","12").build()
+        val req=Request.Builder().url(url).header("User-Agent","Roamly-Android/1.0 contact: support@roamly.app").build()
+        client.newCall(req).execute().use { r->if(!r.isSuccessful)throw IOException("Place search failed");return JSONObject(r.body?.string().orEmpty()).optJSONArray("features")?:JSONArray() }
+    }
+    fun parsePlaces(array:JSONArray):List<PlaceDto> {
+        val out=mutableListOf<PlaceDto>()
+        for(i in 0 until array.length()){val x=array.optJSONObject(i)?:continue;val p=x.optJSONObject("properties")?:continue;val c=x.optJSONObject("geometry")?.optJSONArray("coordinates")
+            val name=p.optString("name").ifBlank{p.optString("street").ifBlank{"Place"}}
+            val addr=listOf(p.optString("street"),p.optString("city"),p.optString("state")).filter{it.isNotBlank()}.distinct().joinToString(", ")
+            out.add(PlaceDto("photon:$i:$name",name,addr,p.optString("osm_value","place"),"",c?.optDouble(1),c?.optDouble(0)))
+        };return out
+    }
+    fun loadPlaces():List<PlaceDto> {
+        val s=session?:return emptyList()
+        val raw=get("/rest/v1/places?select=id,name,address,category,description,location&order=created_at.desc&limit=100").optJSONArray("data")?:JSONArray()
+        val saved=get("/rest/v1/saved_places?select=place_id&user_id=eq.${s.userId}").optJSONArray("data")?:JSONArray()
+        val visited=get("/rest/v1/visits?select=place_id&user_id=eq.${s.userId}").optJSONArray("data")?:JSONArray()
+        val saves=(0 until saved.length()).mapNotNull{saved.optJSONObject(it)?.optString("place_id")}.toSet()
+        val visits=(0 until visited.length()).mapNotNull{visited.optJSONObject(it)?.optString("place_id")}.toSet()
+        return (0 until raw.length()).mapNotNull{i->val o=raw.optJSONObject(i)?:return@mapNotNull null;val loc=o.optString("location");val match=Regex("""POINT\\(([-0-9.]+) ([-0-9.]+)\\)""").find(loc);PlaceDto(o.getString("id"),o.optString("name"),o.optString("address"),o.optString("category"),o.optString("description"),match?.groupValues?.get(2)?.toDoubleOrNull(),match?.groupValues?.get(1)?.toDoubleOrNull(),null,o.getString("id") in saves,o.getString("id") in visits)}
+    }
+    fun createPlace(p:PlaceDto,visibility:String="private"):String {
+        val s=session?:throw IOException("Sign in required")
+        val o=JSONObject().put("created_by",s.userId).put("name",p.name).put("address",p.address).put("category",p.category).put("description",p.description).put("visibility",visibility)
+        if(p.latitude!=null&&p.longitude!=null)o.put("location","SRID=4326;POINT(${p.longitude} ${p.latitude})")
+        val arr=post("places",o).optJSONArray("data")?:throw IOException("Place was not created")
+        val id=arr.getJSONObject(0).getString("id")
+        return id
+    }
+    fun savePlace(id:String){val s=session?:throw IOException("Sign in required");post("saved_places",JSONObject().put("user_id",s.userId).put("place_id",id))}
+    fun visitPlace(id:String,note:String="",visibility:String="private"){val s=session?:throw IOException("Sign in required");post("visits",JSONObject().put("user_id",s.userId).put("place_id",id).put("note",note).put("visibility",visibility));post("activity_events",JSONObject().put("actor_id",s.userId).put("event_type","visited").put("place_id",id).put("visibility",visibility))}
+    fun review(id:String,rating:Int,body:String,visibility:String){val s=session?:throw IOException("Sign in required");post("reviews",JSONObject().put("user_id",s.userId).put("place_id",id).put("rating",rating).put("body",body).put("visibility",visibility))}
+    fun addMedia(id:String,provider:String,url:String){val s=session?:throw IOException("Sign in required");post("media_links",JSONObject().put("owner_id",s.userId).put("place_id",id).put("provider",provider).put("url",url))}
+    fun createCollection(name:String,description:String,visibility:String){val s=session?:throw IOException("Sign in required");post("collections",JSONObject().put("owner_id",s.userId).put("name",name).put("description",description).put("visibility",visibility))}
+    fun updatePrivacy(value:String){val s=session?:throw IOException("Sign in required");patch("profiles","id=eq.${s.userId}",JSONObject().put("visibility",value))}
+    fun profile():JSONObject {val s=session?:return JSONObject();val a=get("/rest/v1/profiles?select=*&id=eq.${s.userId}").optJSONArray("data");return a?.optJSONObject(0)?:JSONObject()}
+    fun findPeople(q:String):JSONArray=get("/rest/v1/profiles?select=id,username,display_name,bio&username=ilike.*$q*&limit=20").optJSONArray("data")?:JSONArray()
+    fun sendFriend(id:String){val s=session?:throw IOException("Sign in required");post("friendships",JSONObject().put("requester_id",s.userId).put("addressee_id",id).put("status","pending"))}
+    fun friends():JSONArray {val s=session?:return JSONArray();return get("/rest/v1/friendships?select=*&or=(requester_id.eq.${s.userId},addressee_id.eq.${s.userId})&order=created_at.desc").optJSONArray("data")?:JSONArray()}
+    fun respondFriend(id:String,accept:Boolean){patch("friendships","id=eq.$id",JSONObject().put("status",if(accept)"accepted" else "blocked"))}
+    fun feed():JSONArray=get("/rest/v1/activity_events?select=*,profiles:actor_id(display_name,username),places:place_id(name,address)&order=created_at.desc&limit=50").optJSONArray("data")?:JSONArray()
+    fun collections():JSONArray {val s=session?:return JSONArray();return get("/rest/v1/collections?select=*&owner_id=eq.${s.userId}&order=created_at.desc").optJSONArray("data")?:JSONArray()}
+    fun addPhoto(placeId:String,bytes:ByteArray,mime:String,caption:String=""):String {
+        val s=session?:throw IOException("Sign in required");val path="${s.userId}/$placeId/${System.currentTimeMillis()}.jpg";upload(path,bytes,mime);post("place_photos",JSONObject().put("owner_id",s.userId).put("place_id",placeId).put("storage_path",path).put("caption",caption));return path
+    }
+}
